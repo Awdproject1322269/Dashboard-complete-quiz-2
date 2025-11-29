@@ -43,92 +43,344 @@ function AutoLogoutTimer() {
 
 function Dashboard() {
   const location = useLocation();
-const navigate = useNavigate();
-const initialRole = location.state?.role || localStorage.getItem("role") || "Teacher";
-const [userRole] = useState(initialRole); // notice: no setUserRole anymore
-
-// Prevent manual access to opposite role dashboard
-useEffect(() => {
-  if (!location.state?.role) {
-    navigate("/registration"); // redirect if accessed directly without login
-  }
-  localStorage.setItem("role", initialRole); // save for persistence
-}, [initialRole, location.state, navigate]);
+  const navigate = useNavigate();
+  const initialRole = location.state?.role || localStorage.getItem("role") || "Teacher";
+  const [userRole] = useState(initialRole);
   const [isLoading, setIsLoading] = useState(true);
+  const [dashboardData, setDashboardData] = useState({
+    stats: [],
+    recentActivities: [],
+    upcomingTasks: [],
+    performanceData: []
+  });
 
-  // Simulate loading
+  // API Base URL
+  const API_BASE = "http://localhost:5000/api";
+  const user = localStorage.getItem("user") ? JSON.parse(localStorage.getItem("user")) : null;
+  const userId = user ? user.id : null;
+
+  // Prevent manual access to opposite role dashboard
   useEffect(() => {
-    const timer = setTimeout(() => setIsLoading(false), 1000);
-    return () => clearTimeout(timer);
-  }, []);
+    if (!location.state?.role) {
+      navigate("/registration");
+    }
+    localStorage.setItem("role", initialRole);
+  }, [initialRole, location.state, navigate]);
 
-  const recentActivities =
-    userRole === "Teacher"
-      ? [
-          { title: "Quiz Created: Data Structures", date: "Oct 6, 2025", type: "creation", score: null },
-          { title: "Report Generated for SE Quiz", date: "Oct 4, 2025", type: "report", score: null },
-          { title: "Allowed Students for CN Quiz", date: "Oct 2, 2025", type: "management", score: null },
-        ]
-      : [
-          { title: "Attempted: Database Systems Quiz", date: "Oct 7, 2025", type: "quiz", score: 92 },
-          { title: "Scored 85% in Software Engg Quiz", date: "Oct 4, 2025", type: "quiz", score: 85 },
-          { title: "Viewed Report: CN Quiz", date: "Oct 1, 2025", type: "report", score: 78 },
-        ];
+  // Load dashboard data
+  useEffect(() => {
+    const loadDashboardData = async () => {
+      try {
+        if (userRole === "Teacher" && userId) {
+          await loadTeacherDashboard();
+        } else if (userRole === "Student" && userId) {
+          await loadStudentDashboard();
+        }
+      } catch (error) {
+        console.error("Error loading dashboard:", error);
+      } finally {
+        setIsLoading(false);
+      }
+    };
 
-  const upcoming =
-    userRole === "Teacher"
-      ? [
-          { course: "Operating Systems", date: "Oct 10, 2025", type: "Scheduled Quiz", students: 45 },
-          { course: "Software Engineering", date: "Oct 13, 2025", type: "Grading Pending", students: 38 },
-        ]
-      : [
-          { course: "Operating Systems", date: "Oct 10, 2025", type: "Quiz Scheduled", duration: "30 min" },
-          { course: "Data Structures", date: "Oct 14, 2025", type: "Assignment Due", duration: "45 min" },
-        ];
+    loadDashboardData();
+  }, [userRole, userId]);
 
-  const stats = userRole === "Teacher" 
-    ? [
-        { value: "12", label: "Quizzes Created", change: "+2", trend: "up" },
-        { value: "85%", label: "Average Class Score", change: "+5%", trend: "up" },
-        { value: "45", label: "Active Students", change: "+3", trend: "up" },
-        { value: "98%", label: "Completion Rate", change: "+2%", trend: "up" },
-      ]
-    : [
-        { value: "15", label: "Quizzes Attempted", change: "+3", trend: "up" },
-        { value: "87%", label: "Average Score", change: "+2%", trend: "up" },
-        { value: "5", label: "Pending Quizzes", change: "-1", trend: "down" },
-        { value: "92%", label: "Attendance", change: "+1%", trend: "up" },
+  // Load teacher dashboard data (unchanged)
+  const loadTeacherDashboard = async () => {
+    try {
+      // ... (existing teacher dashboard code remains same)
+      // Fetch multiple data sources in parallel
+      const [quizzesRes, studentsRes, reportsRes, coursesRes, connectionsRes] = await Promise.all([
+        fetch(`${API_BASE}/quizzes/teacher/${userId}`),
+        fetch(`${API_BASE}/students/teacher/${userId}`),
+        fetch(`${API_BASE}/reports/teacher/${userId}`),
+        fetch(`${API_BASE}/courses/teacher/${userId}`),
+        fetch(`${API_BASE}/connections/stats/${userId}`)
+      ]);
+
+      const quizzesData = await quizzesRes.json();
+      const studentsData = await studentsRes.json();
+      const reportsData = await reportsRes.json();
+      const coursesData = await coursesRes.json();
+      const connectionsData = await connectionsRes.json();
+
+      // Process stats
+      const totalQuizzes = quizzesData.success ? quizzesData.quizzes.length : 0;
+      const totalStudents = studentsData.success ? studentsData.students.length : 0;
+      const totalCourses = coursesData.success ? coursesData.courses.length : 0;
+      const linkedStudents = connectionsData.success ? connectionsData.stats.totalLinked : 0;
+
+      // Calculate average score from reports
+      let averageScore = 0;
+      if (reportsData.success && reportsData.reports.length > 0) {
+        const totalPercentage = reportsData.reports.reduce((sum, report) => sum + report.percentage, 0);
+        averageScore = Math.round(totalPercentage / reportsData.reports.length);
+      }
+
+      const stats = [
+        { value: totalQuizzes.toString(), label: "Quizzes Created", change: "+0", trend: "up" },
+        { value: `${averageScore}%`, label: "Average Class Score", change: "+0%", trend: "up" },
+        { value: totalStudents.toString(), label: "Active Students", change: "+0", trend: "up" },
+        { value: totalCourses.toString(), label: "Courses Created", change: "+0", trend: "up" }
       ];
 
-  const features = [
+      // Process recent activities
+      const recentActivities = [];
+      if (quizzesData.success && quizzesData.quizzes.length > 0) {
+        const recentQuiz = quizzesData.quizzes[0];
+        recentActivities.push({
+          title: `Quiz Created: ${recentQuiz.title}`,
+          date: new Date(recentQuiz.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+          type: "creation",
+          score: null
+        });
+      }
+
+      if (reportsData.success && reportsData.reports.length > 0) {
+        const recentReport = reportsData.reports[0];
+        recentActivities.push({
+          title: `Report Generated for ${recentReport.quiz}`,
+          date: new Date(recentReport.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+          type: "report",
+          score: null
+        });
+      }
+
+      if (linkedStudents > 0) {
+        recentActivities.push({
+          title: `${linkedStudents} Students Linked`,
+          date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+          type: "management",
+          score: null
+        });
+      }
+
+      // Process upcoming tasks
+      const upcomingTasks = [];
+      if (coursesData.success && coursesData.courses.length > 0) {
+        coursesData.courses.slice(0, 2).forEach(course => {
+          upcomingTasks.push({
+            course: course.title,
+            date: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+            type: "Scheduled Quiz",
+            students: course.students || 0
+          });
+        });
+      }
+
+      // Process performance data
+      const performanceData = reportsData.success ? 
+        reportsData.reports.slice(0, 7).map(report => report.percentage) : 
+        [65, 80, 50, 90, 70, 85, 75];
+
+      setDashboardData({
+        stats,
+        recentActivities: recentActivities.length > 0 ? recentActivities : getDefaultActivities(),
+        upcomingTasks: upcomingTasks.length > 0 ? upcomingTasks : getDefaultUpcoming(),
+        performanceData
+      });
+
+    } catch (error) {
+      console.error("Error loading teacher dashboard:", error);
+      setDashboardData({
+        stats: getDefaultStats(),
+        recentActivities: getDefaultActivities(),
+        upcomingTasks: getDefaultUpcoming(),
+        performanceData: [65, 80, 50, 90, 70, 85, 75]
+      });
+    }
+  };
+
+  // Load student dashboard data (UPDATED)
+  const loadStudentDashboard = async () => {
+    try {
+      const response = await fetch(`${API_BASE}/student/dashboard/${userId}`);
+      const data = await response.json();
+
+      if (data.success) {
+        const stats = [
+          { value: data.stats.totalQuizzesAttempted.toString(), label: "Quizzes Attempted", change: "+0", trend: "up" },
+          { value: `${data.stats.averageScore}%`, label: "Average Score", change: "+0%", trend: "up" },
+          { value: data.stats.pendingQuizzes.toString(), label: "Pending Quizzes", change: "+0", trend: "up" },
+          { value: data.stats.totalTeachers.toString(), label: "Connected Teachers", change: "+0", trend: "up" }
+        ];
+
+        // Process recent activities from reports
+        const recentActivities = data.recentActivities.map(report => ({
+          title: `Attempted: ${report.quizTitle}`,
+          date: new Date(report.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+          type: "quiz",
+          score: report.percentage
+        }));
+
+        // Process upcoming quizzes
+        const upcomingTasks = data.upcomingQuizzes.map(quiz => ({
+          course: quiz.title,
+          date: new Date(quiz.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+          type: "Quiz Available",
+          duration: `${quiz.duration} min`
+        }));
+
+        // Process performance data from reports
+        const performanceData = data.recentActivities.slice(0, 7).map(report => report.percentage);
+
+        setDashboardData({
+          stats,
+          recentActivities: recentActivities.length > 0 ? recentActivities : getDefaultActivities(),
+          upcomingTasks: upcomingTasks.length > 0 ? upcomingTasks : getDefaultUpcoming(),
+          performanceData: performanceData.length > 0 ? performanceData : [75, 82, 78, 85, 80, 88, 92]
+        });
+      } else {
+        // Fallback to default data
+        setDashboardData({
+          stats: getDefaultStats(),
+          recentActivities: getDefaultActivities(),
+          upcomingTasks: getDefaultUpcoming(),
+          performanceData: [75, 82, 78, 85, 80, 88, 92]
+        });
+      }
+    } catch (error) {
+      console.error("Error loading student dashboard:", error);
+      setDashboardData({
+        stats: getDefaultStats(),
+        recentActivities: getDefaultActivities(),
+        upcomingTasks: getDefaultUpcoming(),
+        performanceData: [75, 82, 78, 85, 80, 88, 92]
+      });
+    }
+  };
+
+  // Default data fallbacks
+  const getDefaultStats = () => userRole === "Teacher" 
+    ? [
+        { value: "0", label: "Quizzes Created", change: "+0", trend: "up" },
+        { value: "0%", label: "Average Class Score", change: "+0%", trend: "up" },
+        { value: "0", label: "Active Students", change: "+0", trend: "up" },
+        { value: "0", label: "Courses Created", change: "+0", trend: "up" },
+      ]
+    : [
+        { value: "0", label: "Quizzes Attempted", change: "+0", trend: "up" },
+        { value: "0%", label: "Average Score", change: "+0%", trend: "up" },
+        { value: "0", label: "Pending Quizzes", change: "+0", trend: "up" },
+        { value: "0", label: "Connected Teachers", change: "+0", trend: "up" },
+      ];
+
+  const getDefaultActivities = () => userRole === "Teacher"
+    ? [
+        { title: "No activities yet", date: "Get started by creating your first quiz", type: "creation", score: null },
+        { title: "Connect with students", date: "Start linking students to your courses", type: "management", score: null },
+        { title: "Create your first course", date: "Add courses to organize your content", type: "creation", score: null },
+      ]
+    : [
+        { title: "No quizzes attempted yet", date: "Start by attempting available quizzes", type: "quiz", score: null },
+        { title: "Connect with teachers", date: "Request connections to access quizzes", type: "management", score: null },
+        { title: "Check available quizzes", date: "Browse quizzes from connected teachers", type: "quiz", score: null },
+      ];
+
+  const getDefaultUpcoming = () => userRole === "Teacher"
+    ? [
+        { course: "No upcoming tasks", date: "Schedule your first quiz", type: "Get Started", students: 0 },
+        { course: "Create course content", date: "Add topics and materials", type: "Setup Required", students: 0 },
+      ]
+    : [
+        { course: "No upcoming quizzes", date: "Connect with teachers first", type: "Action Required", duration: "N/A" },
+        { course: "Browse available quizzes", date: "Check quizzes section", type: "Get Started", duration: "N/A" },
+      ];
+
+  // Student-specific features
+  const studentFeatures = [
     {
-      icon: "https://cdn-icons-png.flaticon.com/512/1087/1087927.png",
-      title: userRole === "Teacher" ? "Create Quiz" : "Attempt Quiz",
-      description: userRole === "Teacher" 
-        ? "Upload PDF or type questions to generate interactive quizzes." 
-        : "Join available quizzes assigned by your teacher.",
-      link: userRole === "Teacher" ? "/quizcreation" : "/attemptquiz",
+      icon: "https://cdn-icons-png.flaticon.com/512/3135/3135715.png",
+      title: "My Teachers",
+      description: "View connected teachers and send new connection requests.",
+      link: "/myteachers",
       gradient: "from-blue-500 to-cyan-500"
     },
     {
+      icon: "https://cdn-icons-png.flaticon.com/512/1087/1087927.png", 
+      title: "Available Quizzes",
+      description: "Take quizzes assigned by your connected teachers.",
+      link: "/availablequizzes",
+      gradient: "from-green-500 to-teal-500"
+    },
+    {
+      icon: "https://cdn-icons-png.flaticon.com/512/1048/1048953.png",
+      title: "My Reports", 
+      description: "View your quiz performance and progress reports.",
+      link: "/myreports",
+      gradient: "from-orange-500 to-red-500"
+    },
+    {
       icon: "https://cdn-icons-png.flaticon.com/512/992/992700.png",
-      title: userRole === "Teacher" ? "Reports" : "Performance",
-      description: userRole === "Teacher" 
-        ? "View, analyze, and export quiz reports for your students." 
-        : "Track your scores and see your improvement over time.",
-      link: userRole === "Teacher" ? "/reports" : "/performance",
+      title: "Search Teachers",
+      description: "Find and connect with new teachers for more quizzes.",
+      link: "/searchteachers", 
+      gradient: "from-indigo-500 to-blue-500"
+    },
+    {
+      icon: "https://cdn-icons-png.flaticon.com/512/1828/1828884.png",
+      title: "Quiz History",
+      description: "Review your past quiz attempts and performances.",
+      link: "/quizhistory",
       gradient: "from-purple-500 to-pink-500"
     },
     {
-      icon: "https://cdn-icons-png.flaticon.com/512/1828/1828919.png",
-      title: userRole === "Teacher" ? "Settings" : "Profile",
-      description: userRole === "Teacher" 
-        ? "Adjust quiz parameters, shuffle questions, and set marks." 
-        : "Update your personal info and preferences.",
-      link: userRole === "Teacher" ? "/settings" : "/profile",
-      gradient: "from-orange-500 to-red-500"
+      icon: "https://cdn-icons-png.flaticon.com/512/3524/3524659.png",
+      title: "Settings",
+      description: "Adjust your quiz preferences and display settings.",
+      link: "/studentsettings",
+      gradient: "from-gray-500 to-gray-700"
     }
   ];
+
+  // Teacher features (unchanged)
+  const teacherFeatures = [
+    {
+      icon: "https://cdn-icons-png.flaticon.com/512/1087/1087927.png",
+      title: "Create Quiz",
+      description: "Upload PDF or type questions to generate interactive quizzes.",
+      link: "/quizcreation",
+      gradient: "from-blue-500 to-cyan-500"
+    },
+    {
+      icon: "https://cdn-icons-png.flaticon.com/512/1828/1828884.png", 
+      title: "Teacher Control",
+      description: "Mark attendance and allow/disallow students for quizzes.",
+      link: "/teachercontrol",
+      gradient: "from-green-500 to-teal-500"
+    },
+    {
+      icon: "https://cdn-icons-png.flaticon.com/512/3135/3135715.png",
+      title: "Manage Students", 
+      description: "Approve student requests and manage linked students.",
+      link: "/managestudents",
+      gradient: "from-orange-500 to-red-500"
+    },
+    {
+      icon: "https://cdn-icons-png.flaticon.com/512/1048/1048953.png",
+      title: "Course Management",
+      description: "Register courses and add topics for quiz creation.",
+      link: "/coursemanagement", 
+      gradient: "from-indigo-500 to-blue-500"
+    },
+    {
+      icon: "https://cdn-icons-png.flaticon.com/512/992/992700.png",
+      title: "Reports",
+      description: "View, analyze, and export quiz reports for your students.",
+      link: "/report",
+      gradient: "from-purple-500 to-pink-500"
+    },
+    {
+      icon: "https://cdn-icons-png.flaticon.com/512/3524/3524659.png",
+      title: "Settings",
+      description: "Adjust quiz parameters, shuffle questions, and set marks.",
+      link: "/settings",
+      gradient: "from-gray-500 to-gray-700"
+    }
+  ];
+
+  const features = userRole === "Teacher" ? teacherFeatures : studentFeatures;
 
   if (isLoading) {
     return (
@@ -149,7 +401,7 @@ useEffect(() => {
           <div className="flex flex-col lg:flex-row justify-between items-center gap-6 mb-8">
             <div>
               <h2 className="text-4xl md:text-5xl font-bold bg-gradient-to-r from-indigo-600 to-purple-600 bg-clip-text text-transparent mb-3">
-                Welcome back, {userRole}! 👋
+                Welcome back, {user?.name || userRole}! 👋
               </h2>
               <p className="text-lg text-gray-600 max-w-2xl">
                 {userRole === "Teacher" 
@@ -160,27 +412,29 @@ useEffect(() => {
             </div>
             
             {/* Role Display with Logout Button */}
-  <div className="flex items-center gap-4">
-    <div className="bg-white/80 backdrop-blur-sm rounded-2xl shadow-lg px-6 py-3 border border-white/60 text-center font-semibold">
-      {userRole === "Teacher" ? "👨‍🏫 Teacher Dashboard" : "👨‍🎓 Student Dashboard"}
-    </div>
-    
-    {/* Logout Button */}
-    <button 
-      onClick={() => {
-        localStorage.removeItem("role");
-        navigate("/login");
-      }}
-      className="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-xl font-medium transition-colors duration-200"
-    >
-      Logout
-    </button>
-  </div>
-</div>
+            <div className="flex items-center gap-4">
+              <div className="bg-white/80 backdrop-blur-sm rounded-2xl shadow-lg px-6 py-3 border border-white/60 text-center font-semibold">
+                {userRole === "Teacher" ? "👨‍🏫 Teacher Dashboard" : "👨‍🎓 Student Dashboard"}
+              </div>
+              
+              {/* Logout Button */}
+              <button 
+                onClick={() => {
+                  localStorage.removeItem("role");
+                  localStorage.removeItem("user");
+                  localStorage.removeItem("loginTime");
+                  navigate("/login");
+                }}
+                className="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-xl font-medium transition-colors duration-200"
+              >
+                Logout
+              </button>
+            </div>
+          </div>
 
           {/* Stats Grid */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-6 mb-12">
-            {stats.map((stat, index) => (
+            {dashboardData.stats.map((stat, index) => (
               <div 
                 key={index}
                 className="bg-white/80 backdrop-blur-sm rounded-2xl shadow-lg p-6 border border-white/60 hover:shadow-xl transition-all duration-300 hover:-translate-y-1"
@@ -241,12 +495,12 @@ useEffect(() => {
               <h3 className="text-2xl font-bold text-gray-800 flex items-center gap-2">
                 📈 Recent Activities
                 <span className="text-sm font-normal text-gray-500 bg-gray-100 px-2 py-1 rounded-full">
-                  {recentActivities.length}
+                  {dashboardData.recentActivities.length}
                 </span>
               </h3>
             </div>
             <div className="divide-y divide-gray-100">
-              {recentActivities.map((activity, index) => (
+              {dashboardData.recentActivities.map((activity, index) => (
                 <div 
                   key={index}
                   className="p-6 hover:bg-gray-50/50 transition-colors duration-200 group"
@@ -285,14 +539,14 @@ useEffect(() => {
           <div className="bg-white/80 backdrop-blur-sm rounded-2xl shadow-lg border border-white/60 overflow-hidden">
             <div className="p-6 border-b border-gray-200">
               <h3 className="text-2xl font-bold text-gray-800 flex items-center gap-2">
-                ⏰ Upcoming Tasks
+                ⏰ {userRole === "Teacher" ? "Upcoming Tasks" : "Available Quizzes"}
                 <span className="text-sm font-normal text-gray-500 bg-gray-100 px-2 py-1 rounded-full">
-                  {upcoming.length}
+                  {dashboardData.upcomingTasks.length}
                 </span>
               </h3>
             </div>
             <div className="divide-y divide-gray-100">
-              {upcoming.map((task, index) => (
+              {dashboardData.upcomingTasks.map((task, index) => (
                 <div 
                   key={index}
                   className="p-6 hover:bg-gray-50/50 transition-colors duration-200 group"
@@ -310,10 +564,10 @@ useEffect(() => {
                     <span>
                       {userRole === "Teacher" 
                         ? `👥 ${task.students} students` 
-                        : `⏱️ ${task.duration}`}
+                        : `⏱ ${task.duration}`}
                     </span>
                     <button className="text-indigo-600 hover:text-indigo-700 font-medium">
-                      View Details →
+                      {userRole === "Teacher" ? "View Details →" : "Start Quiz →"}
                     </button>
                   </div>
                 </div>
@@ -326,7 +580,9 @@ useEffect(() => {
         <div className="mt-8 bg-white/80 backdrop-blur-sm rounded-2xl shadow-lg border border-white/60 p-8">
           <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-8">
             <div>
-              <h3 className="text-2xl font-bold text-gray-800 mb-2">Performance Overview</h3>
+              <h3 className="text-2xl font-bold text-gray-800 mb-2">
+                {userRole === "Teacher" ? "Performance Overview" : "My Progress"}
+              </h3>
               <p className="text-gray-600">
                 {userRole === "Teacher" 
                   ? "Class performance across different subjects" 
@@ -345,7 +601,7 @@ useEffect(() => {
           
           <div className="bg-gradient-to-br from-indigo-50 to-purple-50 rounded-2xl p-8">
             <div className="flex justify-around items-end h-64 mb-8">
-              {[65, 80, 50, 90, 70, 85, 75].map((height, index) => (
+              {dashboardData.performanceData.map((height, index) => (
                 <div key={index} className="flex flex-col items-center">
                   <div
                     className="w-12 bg-gradient-to-t from-indigo-500 to-purple-500 rounded-t-xl transition-all duration-1000 hover:from-indigo-600 hover:to-purple-600 hover:shadow-lg"

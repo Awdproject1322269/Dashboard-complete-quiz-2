@@ -3,45 +3,7 @@ import { Link } from "react-router-dom";
 
 function Settings() {
   const [settings, setSettings] = useState({
-    questionsPerPage: 5,
-    shuffleQuestions: true,
-    shuffleOptions: false,
-    marksPerQuestion: 1,
-    timeLimit: 30,
-    allowReview: true,
-    autoSubmit: false,
-    showResults: true,
-    difficulty: "medium",
-    theme: "light",
-    notifications: true,
-  });
-
-  const [saved, setSaved] = useState(false);
-  const [activeTab, setActiveTab] = useState("general");
-  const [isLoading, setIsLoading] = useState(true);
-
-  // Simulate loading
-  useEffect(() => {
-    const timer = setTimeout(() => setIsLoading(false), 800);
-    return () => clearTimeout(timer);
-  }, []);
-
-  const handleChange = (field, value) => {
-    setSettings({ ...settings, [field]: value });
-    setSaved(false);
-  };
-
-  const handleSave = () => {
-    setIsLoading(true);
-    setTimeout(() => {
-      setSaved(true);
-      setIsLoading(false);
-      setTimeout(() => setSaved(false), 3000);
-    }, 1000);
-  };
-
-  const handleReset = () => {
-    setSettings({
+    general: {
       questionsPerPage: 5,
       shuffleQuestions: true,
       shuffleOptions: false,
@@ -51,15 +13,139 @@ function Settings() {
       autoSubmit: false,
       showResults: true,
       difficulty: "medium",
-      theme: "light",
-      notifications: true,
-    });
+    },
+    security: {
+      autoSubmit: false,
+      sessionTimeout: 30,
+      preventCopyPaste: true,
+      fullScreenMode: false
+    },
+    notifications: {
+      emailNotifications: true,
+      quizSubmissions: true,
+      studentQuestions: true,
+      systemUpdates: false,
+      performanceReports: true,
+      deliverySchedule: "immediately"
+    }
+  });
+
+  const [saved, setSaved] = useState(false);
+  const [activeTab, setActiveTab] = useState("general");
+  const [isLoading, setIsLoading] = useState(true);
+  const [lastUpdated, setLastUpdated] = useState(null);
+
+  // Get current teacher
+  const getCurrentTeacher = () => {
+    const user = JSON.parse(localStorage.getItem("user"));
+    return user ? user.id : null;
+  };
+
+  // Fetch settings from database
+  const fetchSettings = async () => {
+    try {
+      const teacherId = getCurrentTeacher();
+      if (!teacherId) {
+        console.error("Teacher not found in localStorage");
+        return;
+      }
+
+      const response = await fetch(`http://localhost:5000/api/settings/teacher/${teacherId}`);
+      const data = await response.json();
+
+      if (data.success) {
+        setSettings(data.settings);
+        setLastUpdated(data.settings.lastUpdated);
+      } else {
+        console.error("Failed to fetch settings:", data.message);
+      }
+    } catch (error) {
+      console.error("Error fetching settings:", error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // Load settings on component mount
+  useEffect(() => {
+    fetchSettings();
+  }, []);
+
+  const handleChange = (category, field, value) => {
+    setSettings(prev => ({
+      ...prev,
+      [category]: {
+        ...prev[category],
+        [field]: value
+      }
+    }));
     setSaved(false);
   };
 
+  const handleSave = async () => {
+    setIsLoading(true);
+    try {
+      const teacherId = getCurrentTeacher();
+      
+      const response = await fetch(`http://localhost:5000/api/settings/update/${teacherId}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(settings),
+      });
+
+      const data = await response.json();
+
+      if (data.success) {
+        setSaved(true);
+        setLastUpdated(data.settings.lastUpdated);
+        setTimeout(() => setSaved(false), 3000);
+      } else {
+        alert('Failed to save settings: ' + data.message);
+      }
+    } catch (error) {
+      console.error('Error saving settings:', error);
+      alert('Error saving settings');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleReset = async () => {
+    if (!window.confirm("Are you sure you want to reset all settings to default?")) {
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      const teacherId = getCurrentTeacher();
+      
+      const response = await fetch(`http://localhost:5000/api/settings/reset/${teacherId}`, {
+        method: 'POST',
+      });
+
+      const data = await response.json();
+
+      if (data.success) {
+        setSettings(data.settings);
+        setLastUpdated(data.settings.lastUpdated);
+        setSaved(true);
+        setTimeout(() => setSaved(false), 3000);
+        alert('Settings reset to defaults successfully!');
+      } else {
+        alert('Failed to reset settings: ' + data.message);
+      }
+    } catch (error) {
+      console.error('Error resetting settings:', error);
+      alert('Error resetting settings');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const tabs = [
-    { id: "general", name: "General", icon: "⚙️" },
-    { id: "display", name: "Display", icon: "🎨" },
+    { id: "general", name: "General", icon: "⚙" },
     { id: "security", name: "Security", icon: "🔒" },
     { id: "notifications", name: "Notifications", icon: "🔔" },
   ];
@@ -91,7 +177,9 @@ function Settings() {
               </div>
               <div>
                 <p className="font-semibold text-green-800">Settings saved successfully!</p>
-                <p className="text-green-600 text-sm">Your preferences have been updated</p>
+                <p className="text-green-600 text-sm">
+                  {lastUpdated && `Last updated: ${new Date(lastUpdated).toLocaleString()}`}
+                </p>
               </div>
             </div>
           </div>
@@ -122,12 +210,19 @@ function Settings() {
               <div className="mt-8 pt-6 border-t border-gray-200">
                 <button
                   onClick={handleReset}
-                  className="w-full px-4 py-3 bg-gray-100 text-gray-700 rounded-xl font-medium hover:bg-gray-200 transition-all duration-200 flex items-center justify-center gap-2"
+                  disabled={isLoading}
+                  className="w-full px-4 py-3 bg-gray-100 text-gray-700 rounded-xl font-medium hover:bg-gray-200 transition-all duration-200 disabled:opacity-50 flex items-center justify-center gap-2"
                 >
                   <span>🔄</span>
                   Reset to Defaults
                 </button>
               </div>
+
+              {lastUpdated && (
+                <div className="mt-4 text-xs text-gray-500 text-center">
+                  Last updated: {new Date(lastUpdated).toLocaleDateString()}
+                </div>
+              )}
             </div>
           </div>
 
@@ -139,7 +234,7 @@ function Settings() {
                 <div className="p-8">
                   <div className="flex items-center gap-3 mb-6">
                     <div className="w-12 h-12 bg-gradient-to-r from-blue-500 to-cyan-500 rounded-2xl flex items-center justify-center">
-                      <span className="text-2xl">⚙️</span>
+                      <span className="text-2xl">⚙</span>
                     </div>
                     <div>
                       <h2 className="text-2xl font-bold text-gray-800">General Settings</h2>
@@ -158,12 +253,12 @@ function Settings() {
                             type="range"
                             min="1"
                             max="20"
-                            value={settings.questionsPerPage}
-                            onChange={(e) => handleChange("questionsPerPage", Number(e.target.value))}
+                            value={settings.general.questionsPerPage}
+                            onChange={(e) => handleChange("general", "questionsPerPage", Number(e.target.value))}
                             className="flex-1 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer"
                           />
                           <span className="w-12 text-center font-semibold text-gray-800">
-                            {settings.questionsPerPage}
+                            {settings.general.questionsPerPage}
                           </span>
                         </div>
                         <p className="text-xs text-gray-500 mt-2">Number of questions displayed per page during quiz</p>
@@ -177,8 +272,8 @@ function Settings() {
                           type="number"
                           min="1"
                           max="10"
-                          value={settings.marksPerQuestion}
-                          onChange={(e) => handleChange("marksPerQuestion", Number(e.target.value))}
+                          value={settings.general.marksPerQuestion}
+                          onChange={(e) => handleChange("general", "marksPerQuestion", Number(e.target.value))}
                           className="w-32 px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all duration-300"
                         />
                       </div>
@@ -191,10 +286,25 @@ function Settings() {
                           type="number"
                           min="5"
                           max="180"
-                          value={settings.timeLimit}
-                          onChange={(e) => handleChange("timeLimit", Number(e.target.value))}
+                          value={settings.general.timeLimit}
+                          onChange={(e) => handleChange("general", "timeLimit", Number(e.target.value))}
                           className="w-32 px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all duration-300"
                         />
+                      </div>
+
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-700 mb-3">
+                          Default Difficulty
+                        </label>
+                        <select
+                          value={settings.general.difficulty}
+                          onChange={(e) => handleChange("general", "difficulty", e.target.value)}
+                          className="w-48 px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all duration-300"
+                        >
+                          <option value="easy">Easy</option>
+                          <option value="medium">Medium</option>
+                          <option value="hard">Hard</option>
+                        </select>
                       </div>
                     </div>
 
@@ -207,12 +317,16 @@ function Settings() {
                         <label className="relative inline-flex items-center cursor-pointer">
                           <input
                             type="checkbox"
-                            checked={settings.shuffleQuestions}
-                            onChange={(e) => handleChange("shuffleQuestions", e.target.checked)}
+                            checked={settings.general.shuffleQuestions}
+                            onChange={(e) => handleChange("general", "shuffleQuestions", e.target.checked)}
                             className="sr-only peer"
                           />
-                          <div className="w-12 h-6 bg-gray-200 rounded-full peer peer-checked:bg-indigo-600 transition-all duration-300"></div>
-                          <div className="absolute left-1 top-1 bg-white w-4 h-4 rounded-full peer-checked:translate-x-6 transition-all duration-300"></div>
+                          <div className={`w-12 h-6 rounded-full peer transition-all duration-300 ${
+                            settings.general.shuffleQuestions ? 'bg-indigo-600' : 'bg-gray-300'
+                          }`}></div>
+                          <div className={`absolute left-1 top-1 bg-white w-4 h-4 rounded-full transition-all duration-300 ${
+                            settings.general.shuffleQuestions ? 'translate-x-6' : ''
+                          }`}></div>
                         </label>
                       </div>
 
@@ -224,12 +338,16 @@ function Settings() {
                         <label className="relative inline-flex items-center cursor-pointer">
                           <input
                             type="checkbox"
-                            checked={settings.shuffleOptions}
-                            onChange={(e) => handleChange("shuffleOptions", e.target.checked)}
+                            checked={settings.general.shuffleOptions}
+                            onChange={(e) => handleChange("general", "shuffleOptions", e.target.checked)}
                             className="sr-only peer"
                           />
-                          <div className="w-12 h-6 bg-gray-200 rounded-full peer peer-checked:bg-indigo-600 transition-all duration-300"></div>
-                          <div className="absolute left-1 top-1 bg-white w-4 h-4 rounded-full peer-checked:translate-x-6 transition-all duration-300"></div>
+                          <div className={`w-12 h-6 rounded-full peer transition-all duration-300 ${
+                            settings.general.shuffleOptions ? 'bg-indigo-600' : 'bg-gray-300'
+                          }`}></div>
+                          <div className={`absolute left-1 top-1 bg-white w-4 h-4 rounded-full transition-all duration-300 ${
+                            settings.general.shuffleOptions ? 'translate-x-6' : ''
+                          }`}></div>
                         </label>
                       </div>
 
@@ -241,97 +359,38 @@ function Settings() {
                         <label className="relative inline-flex items-center cursor-pointer">
                           <input
                             type="checkbox"
-                            checked={settings.allowReview}
-                            onChange={(e) => handleChange("allowReview", e.target.checked)}
+                            checked={settings.general.allowReview}
+                            onChange={(e) => handleChange("general", "allowReview", e.target.checked)}
                             className="sr-only peer"
                           />
-                          <div className="w-12 h-6 bg-gray-200 rounded-full peer peer-checked:bg-indigo-600 transition-all duration-300"></div>
-                          <div className="absolute left-1 top-1 bg-white w-4 h-4 rounded-full peer-checked:translate-x-6 transition-all duration-300"></div>
+                          <div className={`w-12 h-6 rounded-full peer transition-all duration-300 ${
+                            settings.general.allowReview ? 'bg-indigo-600' : 'bg-gray-300'
+                          }`}></div>
+                          <div className={`absolute left-1 top-1 bg-white w-4 h-4 rounded-full transition-all duration-300 ${
+                            settings.general.allowReview ? 'translate-x-6' : ''
+                          }`}></div>
                         </label>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Display Settings */}
-              {activeTab === "display" && (
-                <div className="p-8">
-                  <div className="flex items-center gap-3 mb-6">
-                    <div className="w-12 h-12 bg-gradient-to-r from-purple-500 to-pink-500 rounded-2xl flex items-center justify-center">
-                      <span className="text-2xl">🎨</span>
-                    </div>
-                    <div>
-                      <h2 className="text-2xl font-bold text-gray-800">Display Settings</h2>
-                      <p className="text-gray-600">Customize the visual appearance and interface</p>
-                    </div>
-                  </div>
-
-                  <div className="grid md:grid-cols-2 gap-8">
-                    <div className="space-y-6">
-                      <div>
-                        <label className="block text-sm font-semibold text-gray-700 mb-3">Theme</label>
-                        <div className="grid grid-cols-2 gap-3">
-                          {[
-                            { value: "light", name: "Light", icon: "☀️" },
-                            { value: "dark", name: "Dark", icon: "🌙" },
-                            { value: "auto", name: "Auto", icon: "⚡" },
-                          ].map((theme) => (
-                            <button
-                              key={theme.value}
-                              onClick={() => handleChange("theme", theme.value)}
-                              className={`p-4 rounded-xl border-2 transition-all duration-200 flex flex-col items-center gap-2 ${
-                                settings.theme === theme.value
-                                  ? "border-indigo-500 bg-indigo-50"
-                                  : "border-gray-200 hover:border-gray-300"
-                              }`}
-                            >
-                              <span className="text-2xl">{theme.icon}</span>
-                              <span className="font-medium text-gray-800">{theme.name}</span>
-                            </button>
-                          ))}
-                        </div>
                       </div>
 
                       <div className="flex items-center justify-between p-4 bg-gray-50 rounded-xl">
                         <div>
-                          <p className="font-semibold text-gray-800">Show Results Immediately</p>
-                          <p className="text-sm text-gray-600">Display scores after submission</p>
+                          <p className="font-semibold text-gray-800">Show Results</p>
+                          <p className="text-sm text-gray-600">Display results after quiz</p>
                         </div>
                         <label className="relative inline-flex items-center cursor-pointer">
                           <input
                             type="checkbox"
-                            checked={settings.showResults}
-                            onChange={(e) => handleChange("showResults", e.target.checked)}
+                            checked={settings.general.showResults}
+                            onChange={(e) => handleChange("general", "showResults", e.target.checked)}
                             className="sr-only peer"
                           />
-                          <div className="w-12 h-6 bg-gray-200 rounded-full peer peer-checked:bg-indigo-600 transition-all duration-300"></div>
-                          <div className="absolute left-1 top-1 bg-white w-4 h-4 rounded-full peer-checked:translate-x-6 transition-all duration-300"></div>
+                          <div className={`w-12 h-6 rounded-full peer transition-all duration-300 ${
+                            settings.general.showResults ? 'bg-indigo-600' : 'bg-gray-300'
+                          }`}></div>
+                          <div className={`absolute left-1 top-1 bg-white w-4 h-4 rounded-full transition-all duration-300 ${
+                            settings.general.showResults ? 'translate-x-6' : ''
+                          }`}></div>
                         </label>
-                      </div>
-                    </div>
-
-                    <div className="space-y-6">
-                      <div>
-                        <label className="block text-sm font-semibold text-gray-700 mb-3">Default Difficulty</label>
-                        <select
-                          value={settings.difficulty}
-                          onChange={(e) => handleChange("difficulty", e.target.value)}
-                          className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all duration-300"
-                        >
-                          <option value="easy">Easy</option>
-                          <option value="medium">Medium</option>
-                          <option value="hard">Hard</option>
-                          <option value="mixed">Mixed</option>
-                        </select>
-                      </div>
-
-                      <div className="p-4 bg-blue-50 rounded-xl border border-blue-200">
-                        <h4 className="font-semibold text-blue-800 mb-2">Preview Mode</h4>
-                        <p className="text-sm text-blue-600 mb-3">See how your settings affect the student experience</p>
-                        <button className="px-4 py-2 bg-blue-100 text-blue-700 rounded-lg font-medium hover:bg-blue-200 transition-colors duration-200">
-                          Launch Preview
-                        </button>
                       </div>
                     </div>
                   </div>
@@ -360,13 +419,74 @@ function Settings() {
                       <label className="relative inline-flex items-center cursor-pointer">
                         <input
                           type="checkbox"
-                          checked={settings.autoSubmit}
-                          onChange={(e) => handleChange("autoSubmit", e.target.checked)}
+                          checked={settings.security.autoSubmit}
+                          onChange={(e) => handleChange("security", "autoSubmit", e.target.checked)}
                           className="sr-only peer"
                         />
-                        <div className="w-12 h-6 bg-gray-200 rounded-full peer peer-checked:bg-indigo-600 transition-all duration-300"></div>
-                        <div className="absolute left-1 top-1 bg-white w-4 h-4 rounded-full peer-checked:translate-x-6 transition-all duration-300"></div>
+                        <div className={`w-12 h-6 rounded-full peer transition-all duration-300 ${
+                          settings.security.autoSubmit ? 'bg-indigo-600' : 'bg-gray-300'
+                        }`}></div>
+                        <div className={`absolute left-1 top-1 bg-white w-4 h-4 rounded-full transition-all duration-300 ${
+                          settings.security.autoSubmit ? 'translate-x-6' : ''
+                        }`}></div>
                       </label>
+                    </div>
+
+                    <div className="flex items-center justify-between p-4 bg-gray-50 rounded-xl">
+                      <div>
+                        <p className="font-semibold text-gray-800">Prevent Copy/Paste</p>
+                        <p className="text-sm text-gray-600">Disable copy-paste during quiz</p>
+                      </div>
+                      <label className="relative inline-flex items-center cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={settings.security.preventCopyPaste}
+                          onChange={(e) => handleChange("security", "preventCopyPaste", e.target.checked)}
+                          className="sr-only peer"
+                        />
+                        <div className={`w-12 h-6 rounded-full peer transition-all duration-300 ${
+                          settings.security.preventCopyPaste ? 'bg-indigo-600' : 'bg-gray-300'
+                        }`}></div>
+                        <div className={`absolute left-1 top-1 bg-white w-4 h-4 rounded-full transition-all duration-300 ${
+                          settings.security.preventCopyPaste ? 'translate-x-6' : ''
+                        }`}></div>
+                      </label>
+                    </div>
+
+                    <div className="flex items-center justify-between p-4 bg-gray-50 rounded-xl">
+                      <div>
+                        <p className="font-semibold text-gray-800">Full Screen Mode</p>
+                        <p className="text-sm text-gray-600">Require full screen during quiz</p>
+                      </div>
+                      <label className="relative inline-flex items-center cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={settings.security.fullScreenMode}
+                          onChange={(e) => handleChange("security", "fullScreenMode", e.target.checked)}
+                          className="sr-only peer"
+                        />
+                        <div className={`w-12 h-6 rounded-full peer transition-all duration-300 ${
+                          settings.security.fullScreenMode ? 'bg-indigo-600' : 'bg-gray-300'
+                        }`}></div>
+                        <div className={`absolute left-1 top-1 bg-white w-4 h-4 rounded-full transition-all duration-300 ${
+                          settings.security.fullScreenMode ? 'translate-x-6' : ''
+                        }`}></div>
+                      </label>
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-semibold text-gray-700 mb-3">
+                        Session Timeout (minutes)
+                      </label>
+                      <input
+                        type="number"
+                        min="5"
+                        max="120"
+                        value={settings.security.sessionTimeout}
+                        onChange={(e) => handleChange("security", "sessionTimeout", Number(e.target.value))}
+                        className="w-32 px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all duration-300"
+                      />
+                      <p className="text-xs text-gray-500 mt-2">Automatic logout after inactivity</p>
                     </div>
 
                     <div className="grid md:grid-cols-2 gap-6">
@@ -384,7 +504,7 @@ function Settings() {
                         <p className="text-sm text-blue-600">Automatic logout after inactivity</p>
                         <div className="flex items-center gap-2 mt-2">
                           <span className="text-blue-500">⏰</span>
-                          <span className="text-sm text-blue-700">30 minutes</span>
+                          <span className="text-sm text-blue-700">{settings.security.sessionTimeout} minutes</span>
                         </div>
                       </div>
                     </div>
@@ -395,6 +515,7 @@ function Settings() {
                         <li>• Enable auto-submit to prevent time exploitation</li>
                         <li>• Use question shuffling to discourage cheating</li>
                         <li>• Consider disabling review mode for high-stakes tests</li>
+                        <li>• Enable full screen mode for important assessments</li>
                       </ul>
                     </div>
                   </div>
@@ -423,12 +544,16 @@ function Settings() {
                       <label className="relative inline-flex items-center cursor-pointer">
                         <input
                           type="checkbox"
-                          checked={settings.notifications}
-                          onChange={(e) => handleChange("notifications", e.target.checked)}
+                          checked={settings.notifications.emailNotifications}
+                          onChange={(e) => handleChange("notifications", "emailNotifications", e.target.checked)}
                           className="sr-only peer"
                         />
-                        <div className="w-12 h-6 bg-gray-200 rounded-full peer peer-checked:bg-indigo-600 transition-all duration-300"></div>
-                        <div className="absolute left-1 top-1 bg-white w-4 h-4 rounded-full peer-checked:translate-x-6 transition-all duration-300"></div>
+                        <div className={`w-12 h-6 rounded-full peer transition-all duration-300 ${
+                          settings.notifications.emailNotifications ? 'bg-indigo-600' : 'bg-gray-300'
+                        }`}></div>
+                        <div className={`absolute left-1 top-1 bg-white w-4 h-4 rounded-full transition-all duration-300 ${
+                          settings.notifications.emailNotifications ? 'translate-x-6' : ''
+                        }`}></div>
                       </label>
                     </div>
 
@@ -437,21 +562,26 @@ function Settings() {
                         <h4 className="font-semibold text-gray-800 mb-3">Notification Types</h4>
                         <div className="space-y-3">
                           {[
-                            { name: "Quiz Submissions", enabled: true },
-                            { name: "Student Questions", enabled: true },
-                            { name: "System Updates", enabled: false },
-                            { name: "Performance Reports", enabled: true },
+                            { name: "Quiz Submissions", field: "quizSubmissions" },
+                            { name: "Student Questions", field: "studentQuestions" },
+                            { name: "System Updates", field: "systemUpdates" },
+                            { name: "Performance Reports", field: "performanceReports" },
                           ].map((type, index) => (
                             <div key={index} className="flex items-center justify-between">
                               <span className="text-sm text-gray-700">{type.name}</span>
                               <label className="relative inline-flex items-center cursor-pointer">
                                 <input
                                   type="checkbox"
-                                  defaultChecked={type.enabled}
+                                  checked={settings.notifications[type.field]}
+                                  onChange={(e) => handleChange("notifications", type.field, e.target.checked)}
                                   className="sr-only peer"
                                 />
-                                <div className="w-8 h-4 bg-gray-300 rounded-full peer peer-checked:bg-indigo-600 transition-all duration-300"></div>
-                                <div className="absolute left-0.5 top-0.5 bg-white w-3 h-3 rounded-full peer-checked:translate-x-4 transition-all duration-300"></div>
+                                <div className={`w-8 h-4 rounded-full peer transition-all duration-300 ${
+                                  settings.notifications[type.field] ? 'bg-indigo-600' : 'bg-gray-300'
+                                }`}></div>
+                                <div className={`absolute left-0.5 top-0.5 bg-white w-3 h-3 rounded-full transition-all duration-300 ${
+                                  settings.notifications[type.field] ? 'translate-x-4' : ''
+                                }`}></div>
                               </label>
                             </div>
                           ))}
@@ -461,10 +591,14 @@ function Settings() {
                       <div className="p-4 bg-indigo-50 rounded-xl border border-indigo-200">
                         <h4 className="font-semibold text-indigo-800 mb-2">Delivery Schedule</h4>
                         <p className="text-sm text-indigo-600 mb-3">Choose when to receive notifications</p>
-                        <select className="w-full px-3 py-2 border border-indigo-200 rounded-lg bg-white text-indigo-700">
-                          <option>Immediately</option>
-                          <option>Daily Digest</option>
-                          <option>Weekly Summary</option>
+                        <select 
+                          value={settings.notifications.deliverySchedule}
+                          onChange={(e) => handleChange("notifications", "deliverySchedule", e.target.value)}
+                          className="w-full px-3 py-2 border border-indigo-200 rounded-lg bg-white text-indigo-700"
+                        >
+                          <option value="immediately">Immediately</option>
+                          <option value="daily">Daily Digest</option>
+                          <option value="weekly">Weekly Summary</option>
                         </select>
                       </div>
                     </div>

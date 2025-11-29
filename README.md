@@ -1,250 +1,303 @@
-🤝 Development Team
-🧑‍💻 Developers
+🤝 Development Team 🧑‍💻 Developers
 
 Name: Farhan Butt, Abdullah Gujjar, Hassan Shah
-
 GitHub: Awdproject1322269
-
 Email: awdproject123@gmail.com
 
-# QuizQuest-3 🎯
+QuizQuest-3 — Quiz #2 Update 🎯
 
-A modern, role-based quiz application built with React.js and Node.js that allows teachers to create quizzes and students to attempt them with real-time performance tracking.
+A modern, role-based quiz application built in React.js & Node.js.
+Quiz #2 focuses on completing CRUD operations and finishing Teacher & Student Dashboards with full database integration.
 
-## 🚀 Live Demo
+✨ Quiz #2 – Update Overview
 
-**Frontend:** http://localhost:5173  
-**Backend API:** http://localhost:5000
+In this update, all modules have been completed with full functionality:
 
-## ✨ Features
+👨‍🏫 Teacher Dashboard (Fully Completed)
 
-### 👨‍🏫 Teacher Features
+✔️ Quiz Creation (CRUD)
 
-- Create and manage quizzes
-- Track student progress and performance
-- Generate detailed reports
-- Class management system
-- Real-time analytics dashboard
+✔️ Manage Students (CRUD)
 
-### 👨‍🎓 Student Features
+✔️ Manage Courses (CRUD)
 
-- Attempt assigned quizzes
-- View performance history
-- Track learning progress
-- Interactive dashboard
-- Score analytics
+✔️ Reports & Analytics
 
-### 🔐 Security Features
+✔️ Teacher Settings Page
 
-- Role-based authentication (Teacher/Student)
-- Auto logout after 30 minutes of inactivity
-- Password hashing with bcrypt
-- Protected routes
-- Session management
+✔️ Detailed Quiz Reports
 
-## 🛠️ Tech Stack
+✔️ Teacher Control Panel
 
-### Frontend
+👨‍🎓 Student Dashboard (New & Fully Completed)
+Student Dashboard Features:
 
-- **React.js** - UI framework
-- **React Router DOM** - Navigation
-- **Tailwind CSS** - Styling
-- **Vite** - Build tool
-- **Axios** - HTTP client
+✔️ My Teachers — View all teachers assigned
 
-### Backend
+✔️ Available Quizzes — See quizzes assigned & ready to attempt
 
-- **Node.js** - Runtime environment
-- **Express.js** - Web framework
-- **MongoDB** - Database
-- **Mongoose** - ODM
-- **bcryptjs** - Password hashing
-- **CORS** - Cross-origin requests
+✔️ My Reports — View performance reports
 
-## 🚀 Installation & Setup
+✔️ Search Teachers — Search teachers by name
 
-### Prerequisites
+✔️ Quiz History — See all previously attempted quizzes
 
-- Node.js (v14 or higher)
-- MongoDB Compass (Local Installation)
-- npm or yarn
+✔️ Settings — Update profile & preferences
 
-### 1. Frontend Setup
+CRUD for Students:
 
-```bash
-# Navigate to frontend folder
-cd reactproject/quizproject
+Update profile
 
-# Install dependencies (if not already installed)
-npm install
+View + delete attempt history
 
-# Start development server
-npm run dev
-Frontend will run on: http://localhost:5173
-![Frontend browser view](./images/frontend.png)
+Store reports & quiz scores
 
+📚 Database Integration (MongoDB)
 
-2. Backend Setup
-# Navigate to backend folder
-cd reactproject/backend
+MongoDB + Mongoose used everywhere.
+All CRUD operations, login, dash­boards, and reports are connected to database.
 
-# Install dependencies
-npm install express mongoose cors bcryptjs dotenv
-npm install -D nodemon
+✔️ Teacher Dashboard DB Use
 
-# Start backend server
-npm run dev
-Backend will run on: http://localhost:5000
+Quizzes stored & updated
 
-3. Database Setup
+Students saved & managed
 
-1.Open MongoDB Compass
+Courses saved, updated, deleted
 
-2.Connect to: mongodb://localhost:27017
+Reports generated from attempts
 
-3.Database quizapp will be created automatically
+Settings saved in user document
 
-4.Collection users will be created automatically
+✔️ Student Dashboard DB Use
 
-![MongoDB view](./images/backend.png)
+Profile saved & updated
 
-4. Environment Configuration
-Create backend/.env file:
-PORT=5000
-MONGODB_URI=mongodb://localhost:27017/quizapp
+Quiz attempts stored in attempts
 
-🔧 Running the Complete Application
+Quiz history fetched from DB
 
-Terminal 1 - Backend
-cd reactproject/backend
-npm run dev
+Available quizzes loaded from DB
 
-Terminal 2 - Frontend
-cd reactproject/quizproject
-npm run dev
+Reports generated from attempts
 
-Access Points:
-Application: http://localhost:5173
+Teacher list & search connected to DB
+
+✔️ Collections Used
+
+users
+
+quizzes
+
+courses
+
+attempts
+
+reports
+
+🚀 Live Demo (Local Development)
+
+Frontend: http://localhost:5173
 
 Backend API: http://localhost:5000
 
-MongoDB Compass: mongodb://localhost:27017
+🛠️ Tech Stack
+Frontend
 
-![File Structure](./images/files.png)
+React.js
 
-📊 API Endpoints
+React Router DOM
+
+Tailwind CSS
+
+Axios
+
+Vite
+
+Backend
+
+Node.js
+
+Express.js
+
+MongoDB
+
+Mongoose
+
+bcryptjs
+
+CORS
+
+📦 Installation & Setup
+1️⃣ Frontend Setup
+cd reactproject/quizproject
+npm install
+npm run dev
+
+Runs on: http://localhost:5173
+
+2️⃣ Backend Setup
+cd reactproject/backend
+npm install
+npm run dev
+
+Runs on: http://localhost:5000
+
+3️⃣ Database Setup
+
+Open MongoDB Compass
+
+Connect to: mongodb://localhost:27017
+
+Database quizapp is auto-created
+
+Collections auto-generated:
+
+users
+
+quizzes
+
+courses
+
+attempts
+
+reports
+
+⚙️ Environment Variables
+
+Create backend/.env
+
+PORT=5000
+MONGODB_URI=mongodb://localhost:27017/quizapp
+
+📊 API Endpoints (CRUD Completed)
 Authentication
-POST /api/register - User registration
 
-POST /api/login - User login
+POST /api/register
+
+POST /api/login
+
+👨‍🏫 Teacher CRUD
+Quizzes
+
+POST /api/quizzes
+
+GET /api/quizzes
+
+PUT /api/quizzes/:id
+
+DELETE /api/quizzes/:id
+
+Students
+
+POST /api/students
+
+PUT /api/students/:id
+
+DELETE /api/students/:id
+
+Courses
+
+POST /api/courses
+
+GET /api/courses
+
+PUT /api/courses/:id
+
+DELETE /api/courses/:id
+
+👨‍🎓 Student CRUD
+Quiz Attempts
+
+GET /api/quiz-attempts
+
+POST /api/quiz-attempt
+
+DELETE /api/quiz-attempt/:id
+
+Settings / Profile
+
+PUT /api/student/profile
 
 Test API
-GET /api - Check backend status
 
-🎨 UI/UX Features
-Responsive Design - Works on all devices
+GET /api — Check backend running
 
-Modern Glassmorphism UI - Beautiful gradients and blur effects
+🎨 UI/UX Enhancements
 
-Smooth Animations - Enhanced user experience
+Complete dashboards
 
-Role-based Dashboards - Customized for teachers and students
+CRUD forms for all modules
 
-Auto Logout Timer - Security feature with countdown display
+Glassmorphism UI
 
-🔒 Security Implementation
+Smooth animations
+
+Tables for quizzes, students, courses, history
+
+Success/error notifications
+
+Auto scroll to top
+
+Loading states everywhere
+
+Search filters for teachers
+
+🔒 Security Features
+
+Role-based authentication
+
+Protected routes (frontend + backend)
+
+Auto logout after 30 minutes
+
 Password hashing with bcryptjs
 
-CORS configuration for secure cross-origin requests
+Session persistence using localStorage
 
-Input validation on both client and server side
-
-Auto session timeout after 30 minutes
-
-Protected routes with authentication checks
-
-Local storage management for session persistence
+Input validation
 
 📈 Performance Features
-Loading States - Better user experience
 
-Error Handling - Comprehensive error management
+Optimized dashboard rendering
 
-Form Validation - Client and server side validation
+Fast API responses
 
-Auto Scroll to Top - Better navigation experience
+Loading indicators
 
-Email Autocomplete - Browser suggestions for email fields
+Error boundaries
 
-👥 User Roles & Registration
-Teacher Registration
-Select "Teacher" role
-
-Provide email and password (min 6 characters)
-
-Access to quiz creation and student management
-
-Student Registration
-Select "Student" role
-
-Provide email and password (min 6 characters)
-
-Access to quiz attempts and performance tracking
-
-🎯 Quick Start Guide
-Start MongoDB Compass and connect to localhost
-
-Start Backend: cd reactproject/backend && npm run dev
-
-Start Frontend: cd reactproject/quizproject && npm run dev
-
-Open Browser: http://localhost:5173
-
-Register as Teacher or Student
-
-Explore Dashboard with role-specific features
+Form validation
 
 🐛 Troubleshooting
-Common Issues & Solutions
+❌ Backend Not Responding
 
-1.Backend Connection Failed
-# Check if backend is running on port 5000
-curl http://localhost:5000/api
+Check: http://localhost:5000/api
 
-2.MongoDB Connection Error
+❌ MongoDB Not Connecting
 
-Ensure MongoDB Compass is connected to localhost:27017
+Confirm Compass connected to localhost:27017
 
-Check if quizapp database exists
-
-3.Frontend Build Issues
-# Clear node_modules and reinstall
+❌ Frontend Errors
 rm -rf node_modules package-lock.json
 npm install
 
-4.Auto Logout Not Working
+❌ CRUD Not Working
 
-Check browser console for errors
+Check Network tab
 
-Verify localStorage has loginTime item
+Verify API endpoint
 
-Development Tips
-Use Browser DevTools for debugging
-
-Check Network tab for API calls
-
-Monitor Console for JavaScript errors
-
-Verify MongoDB collections in Compass
+Ensure backend running
 
 🙏 Acknowledgments
-React.js community for excellent documentation
 
-Tailwind CSS for amazing utility-first CSS framework
+React.js Community
 
-MongoDB for robust database solutions
+Tailwind CSS
 
-Vite team for fast build tools and development experience
+MongoDB
 
-Express.js for simple and flexible backend framework
-```
+Vite
+
+Express.js

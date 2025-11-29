@@ -3,6 +3,7 @@ import { useNavigate, Link } from "react-router-dom";
 
 function Registration() {
   const [role, setRole] = useState("Teacher");
+  const [name, setName] = useState(""); // ✅ NAME STATE ADD KAREN
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -10,59 +11,60 @@ function Registration() {
   const navigate = useNavigate();
 
   const handleRegister = async (e) => {
-  e.preventDefault();
-  
-  if (!email || !password || !confirm) {
-    alert("Please fill in all fields!");
-    return;
-  }
-
-  if (password !== confirm) {
-    alert("Passwords don't match!");
-    return;
-  }
-
-  if (password.length < 6) {
-    alert("Password must be at least 6 characters long!");
-    return;
-  }
-
-  setIsLoading(true);
-  
-  try {
-    const response = await fetch('http://localhost:5000/api/register', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        role,
-        email,
-        password,
-        confirm
-      }),
-    });
-
-    const data = await response.json();
-
-    if (data.success) {
-  localStorage.setItem("user", JSON.stringify(data.user));
-  localStorage.setItem("role", data.user.role);
-  localStorage.setItem("loginTime", Date.now().toString()); // ✅ LOGIN TIME SAVE KAREN
-  
-  navigate("/dashboard", { state: { role: data.user.role } });
-  alert(data.message);
-}
-else {
-      alert(data.message);
+    e.preventDefault();
+    
+    // ✅ NAME FIELD CHECK ADD KAREN
+    if (!name || !email || !password || !confirm) {
+      alert("Please fill in all fields!");
+      return;
     }
-  } catch (error) {
-    console.error('Registration error:', error);
-    alert('Registration failed! Please try again.');
-  } finally {
-    setIsLoading(false);
-  }
-};
+
+    if (password !== confirm) {
+      alert("Passwords don't match!");
+      return;
+    }
+
+    if (password.length < 6) {
+      alert("Password must be at least 6 characters long!");
+      return;
+    }
+
+    setIsLoading(true);
+    
+    try {
+      const response = await fetch('http://localhost:5000/api/register', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          role,
+          name, // ✅ NAME FIELD ADD KAREN
+          email,
+          password,
+          confirm
+        }),
+      });
+
+      const data = await response.json();
+
+      if (data.success) {
+        localStorage.setItem("user", JSON.stringify(data.user));
+        localStorage.setItem("role", data.user.role);
+        localStorage.setItem("loginTime", Date.now().toString());
+        
+        navigate("/dashboard", { state: { role: data.user.role } });
+        alert(data.message);
+      } else {
+        alert(data.message);
+      }
+    } catch (error) {
+      console.error('Registration error:', error);
+      alert('Registration failed! Please try again.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-100 flex items-center justify-center p-4">
@@ -132,6 +134,29 @@ else {
 
             {/* Registration Form */}
             <form onSubmit={handleRegister} className="space-y-6" autoComplete="on">
+              {/* ✅ NAME FIELD ADD KAREN */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Full Name
+                </label>
+                <div className="relative">
+                  <input
+                    type="text"
+                    name="name"
+                    id="registration-name"
+                    placeholder="Enter your full name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    className="w-full border border-gray-300 px-4 py-3 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all duration-300 bg-white/50 backdrop-blur-sm"
+                    required
+                    autoComplete="name"
+                  />
+                  <div className="absolute right-3 top-3 text-gray-400">
+                    👤
+                  </div>
+                </div>
+              </div>
+
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
                   Email Address
@@ -139,8 +164,8 @@ else {
                 <div className="relative">
                   <input
                     type="email"
-                    name="email"  // ✅ NAME ATTRIBUTE ADD KAREN
-  id="registration-email" // ✅ ID ADD KAREN
+                    name="email"
+                    id="registration-email"
                     placeholder="Enter your email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}

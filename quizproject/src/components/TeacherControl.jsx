@@ -2,24 +2,56 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 
 function TeacherControl() {
-  const [students, setStudents] = useState([
-    { id: 1, name: "Ayesha Khan", email: "ayesha@student.uog.edu.pk", attendance: false, allowed: false, course: "CS-101" },
-    { id: 2, name: "Ali Raza", email: "ali@student.uog.edu.pk", attendance: false, allowed: false, course: "CS-101" },
-    { id: 3, name: "Sara Ahmed", email: "sara@student.uog.edu.pk", attendance: true, allowed: true, course: "CS-101" },
-    { id: 4, name: "Bilal Hassan", email: "bilal@student.uog.edu.pk", attendance: true, allowed: false, course: "CS-201" },
-    { id: 5, name: "Fatima Noor", email: "fatima@student.uog.edu.pk", attendance: true, allowed: true, course: "CS-201" },
-  ]);
-
+  const [students, setStudents] = useState([]);
   const [selectedQuiz, setSelectedQuiz] = useState("Quiz 1");
   const [statusMessage, setStatusMessage] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCourse, setSelectedCourse] = useState("All");
   const [isLoading, setIsLoading] = useState(true);
+  const [showAddStudent, setShowAddStudent] = useState(false);
+  const [newStudent, setNewStudent] = useState({
+    name: "",
+    email: "",
+    course: "CS-101"
+  });
 
-  // Simulate loading
+  const API_BASE = "http://localhost:5000/api";
+
+  // Get current teacher
+  const getCurrentTeacher = () => {
+    const user = JSON.parse(localStorage.getItem("user"));
+    return user ? user.id : null;
+  };
+
+  // Fetch students from database
+  // Fetch students from database - BOTH Student model and Linked students
+// Fetch students from new combined API
+const fetchStudents = async () => {
+  try {
+    const teacherId = getCurrentTeacher();
+    if (!teacherId) {
+      console.error("Teacher not found in localStorage");
+      return;
+    }
+
+    const response = await fetch(`${API_BASE}/teacher/students/${teacherId}`);
+    const data = await response.json();
+
+    if (data.success) {
+      setStudents(data.students);
+    } else {
+      console.error("Failed to fetch students:", data.message);
+      setStudents([]);
+    }
+  } catch (error) {
+    console.error("Error fetching students:", error);
+    setStudents([]);
+  }
+};
+
+  // Load students on component mount
   useEffect(() => {
-    const timer = setTimeout(() => setIsLoading(false), 1000);
-    return () => clearTimeout(timer);
+    fetchStudents().finally(() => setIsLoading(false));
   }, []);
 
   // Filter students based on search and course
@@ -30,43 +62,340 @@ function TeacherControl() {
     return matchesSearch && matchesCourse;
   });
 
-  const toggleAttendance = (id) => {
-    setStudents((prev) =>
-      prev.map((s) =>
-        s.id === id ? { ...s, attendance: !s.attendance, allowed: !s.attendance ? false : s.allowed } : s
-      )
-    );
-  };
+  // Toggle attendance with database update
+  // Toggle attendance with database update - BOTH Student model and Linked students
+const toggleAttendance = async (id) => {
+  try {
+    const student = students.find(s => s._id === id);
+    const newAttendance = !student.attendance;
+    
+    // Check if student exists in Student model or is linked student
+    if (student.source === 'studentModel' || student.source === undefined) {
+      // Update in Student model
+      const response = await fetch(`${API_BASE}/students/update/${id}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          attendance: newAttendance,
+          allowed: newAttendance ? student.allowed : false
+        }),
+      });
 
-  const toggleAllow = (id) => {
-    setStudents((prev) =>
-      prev.map((s) =>
-        s.id === id ? { ...s, allowed: !s.allowed } : s
-      )
-    );
-  };
+      const data = await response.json();
 
-  const handleSave = () => {
+      if (data.success) {
+        // Update local state
+        setStudents(prev =>
+          prev.map(s =>
+            s._id === id
+              ? {
+                  ...s,
+                  attendance: newAttendance,
+                  allowed: newAttendance ? s.allowed : false
+                }
+              : s
+          )
+        );
+      } else {
+        alert('Failed to update attendance: ' + data.message);
+      }
+    } else {
+      // For linked students, just update local state (since they don't exist in Student model)
+      setStudents(prev =>
+        prev.map(s =>
+          s._id === id
+            ? {
+                ...s,
+                attendance: newAttendance,
+                allowed: newAttendance ? s.allowed : false
+              }
+            : s
+        )
+      );
+      setStatusMessage("✅ Attendance updated for linked student!");
+      setTimeout(() => setStatusMessage(""), 3000);
+    }
+  } catch (error) {
+    console.error('Error updating attendance:', error);
+    alert('Error updating attendance');
+  }
+};
+
+// Toggle allow with database update - BOTH Student model and Linked students
+const toggleAllow = async (id) => {
+  try {
+    const student = students.find(s => s._id === id);
+    const newAllowed = !student.allowed;
+
+    // Can't allow if not present
+    if (!student.attendance && newAllowed) {
+      alert('Cannot allow quiz access for absent students!');
+      return;
+    }
+
+    // Check if student exists in Student model or is linked student
+    if (student.source === 'studentModel' || student.source === undefined) {
+      // Update in Student model
+      const response = await fetch(`${API_BASE}/students/update/${id}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ allowed: newAllowed }),
+      });
+
+      const data = await response.json();
+
+      if (data.success) {
+        // Update local state
+        setStudents(prev =>
+          prev.map(s =>
+            s._id === id ? { ...s, allowed: newAllowed } : s
+          )
+        );
+      } else {
+        alert('Failed to update quiz access: ' + data.message);
+      }
+    } else {
+      // For linked students, just update local state
+      setStudents(prev =>
+        prev.map(s =>
+          s._id === id ? { ...s, allowed: newAllowed } : s
+        )
+      );
+      setStatusMessage("✅ Quiz access updated for linked student!");
+      setTimeout(() => setStatusMessage(""), 3000);
+    }
+  } catch (error) {
+    console.error('Error updating quiz access:', error);
+    alert('Error updating quiz access');
+  }
+};
+
+  // Save all changes
+  const handleSave = async () => {
     setIsLoading(true);
-    setTimeout(() => {
+    try {
+      // Since we're updating in real-time, just show success message
       setStatusMessage("✅ Attendance and quiz permissions updated successfully!");
-      setIsLoading(false);
       setTimeout(() => setStatusMessage(""), 4000);
-    }, 1000);
+    } catch (error) {
+      setStatusMessage("❌ Error saving changes");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
-  const handleBulkAction = (action) => {
-    setIsLoading(true);
-    setTimeout(() => {
+  // Bulk actions
+  // Bulk actions - FIXED VERSION
+const handleBulkAction = async (action) => {
+  setIsLoading(true);
+  try {
+    const teacherId = getCurrentTeacher();
+    
+    if (action === 'markAllPresent') {
+      // Separate students by type
+      const studentModelStudents = students.filter(s => s.source === 'studentModel' || s.source === undefined);
+      const linkedStudents = students.filter(s => s.source === 'connection');
+      
+      // Update Student model students via bulk API
+      if (studentModelStudents.length > 0) {
+        const updates = studentModelStudents.map(student => ({
+          studentId: student._id,
+          fields: { 
+            attendance: true,
+            // Keep existing allowed status
+          }
+        }));
+
+        const response = await fetch(`${API_BASE}/students/bulk-update`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ teacherId, updates }),
+        });
+
+        const data = await response.json();
+        
+        if (!data.success) {
+          console.error('Bulk update failed for student model students:', data.message);
+        }
+      }
+
+      // Update local state for ALL students (both types)
       setStudents(prev => prev.map(student => ({
         ...student,
-        attendance: action === 'markAllPresent' ? true : student.attendance,
-        allowed: action === 'allowAllPresent' ? student.attendance : student.allowed
+        attendance: true,
+        // If marking present, don't change allowed status automatically
       })));
-      setStatusMessage(`✅ ${action === 'markAllPresent' ? 'All students marked present' : 'All present students allowed for quiz'}!`);
-      setIsLoading(false);
-      setTimeout(() => setStatusMessage(""), 4000);
-    }, 1000);
+      
+      setStatusMessage("✅ All students marked present!");
+    } 
+    else if (action === 'allowAllPresent') {
+      // Allow all present students (both types)
+      const presentStudents = students.filter(s => s.attendance);
+      
+      // Separate present students by type
+      const studentModelPresent = presentStudents.filter(s => s.source === 'studentModel' || s.source === undefined);
+      const linkedPresent = presentStudents.filter(s => s.source === 'connection');
+      
+      // Update Student model students via bulk API
+      if (studentModelPresent.length > 0) {
+        const updates = studentModelPresent.map(student => ({
+          studentId: student._id,
+          fields: { allowed: true }
+        }));
+
+        const response = await fetch(`${API_BASE}/students/bulk-update`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ teacherId, updates }),
+        });
+
+        const data = await response.json();
+        
+        if (!data.success) {
+          console.error('Bulk update failed for student model students:', data.message);
+        }
+      }
+
+      // Update local state for ALL present students (both types)
+      setStudents(prev => prev.map(student => 
+        student.attendance ? { ...student, allowed: true } : student
+      ));
+      
+      setStatusMessage("✅ All present students allowed for quiz!");
+    }
+
+    setTimeout(() => setStatusMessage(""), 4000);
+
+  } catch (error) {
+    console.error('Bulk action error:', error);
+    setStatusMessage("❌ Error performing bulk action");
+  } finally {
+    setIsLoading(false);
+  }
+};
+
+  // Add new student with automatic connection creation
+  // Add new student with automatic connection creation AND Student model entry
+const handleAddStudent = async (e) => {
+  e.preventDefault();
+  setIsLoading(true);
+  try {
+    const teacherId = getCurrentTeacher();
+    
+    // 1. First check if student already exists as a user
+    const userCheckResponse = await fetch(`${API_BASE}/students/search?query=${encodeURIComponent(newStudent.email)}&teacherId=${teacherId}`);
+    const userCheckData = await userCheckResponse.json();
+
+    let studentId;
+    let studentUser;
+
+    if (userCheckData.success && userCheckData.students.length > 0) {
+      // Student already exists as user
+      studentUser = userCheckData.students[0];
+      studentId = studentUser.id;
+    } else {
+      // 2. Create new student in teacher's student list (Student model)
+      const studentResponse = await fetch(`${API_BASE}/students/add`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ 
+          name: newStudent.name,
+          email: newStudent.email,
+          course: newStudent.course,
+          teacherId 
+        }),
+      });
+
+      const studentData = await studentResponse.json();
+
+      if (!studentData.success) {
+        alert('Failed to add student: ' + studentData.message);
+        return;
+      }
+
+      studentId = studentData.student._id;
+    }
+
+    // 3. Create connection request
+    const connectionResponse = await fetch(`${API_BASE}/connections/request`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        teacherId,
+        studentId: studentId,
+        course: newStudent.course
+      }),
+    });
+
+    const connectionData = await connectionResponse.json();
+
+    if (connectionData.success) {
+      // 4. Automatically approve the connection
+      const approveResponse = await fetch(`${API_BASE}/connections/respond`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          connectionId: connectionData.connection.id,
+          action: 'approve'
+        }),
+      });
+
+      const approveData = await approveResponse.json();
+
+      if (approveData.success) {
+        setShowAddStudent(false);
+        setNewStudent({ name: "", email: "", course: "CS-101" });
+        setStatusMessage("✅ Student added and connected successfully!");
+        await fetchStudents(); // Refresh list
+      } else {
+        setStatusMessage("⚠️ Student added but connection failed. Please approve manually in Manage Students.");
+      }
+    } else {
+      setStatusMessage("⚠️ Student added but connection failed. Please connect manually in Manage Students.");
+    }
+
+    setTimeout(() => setStatusMessage(""), 5000);
+    
+  } catch (error) {
+    console.error('Error adding student:', error);
+    alert('Error adding student');
+  } finally {
+    setIsLoading(false);
+  }
+};
+
+  // Delete student
+  const handleDeleteStudent = async (id, name) => {
+    if (!window.confirm(`Are you sure you want to delete ${name}?`)) {
+      return;
+    }
+
+    try {
+      const response = await fetch(`${API_BASE}/students/delete/${id}`, {
+        method: 'DELETE',
+      });
+
+      const data = await response.json();
+
+      if (data.success) {
+        setStatusMessage("✅ Student deleted successfully!");
+        await fetchStudents(); // Refresh list
+        setTimeout(() => setStatusMessage(""), 4000);
+      } else {
+        alert('Failed to delete student: ' + data.message);
+      }
+    } catch (error) {
+      console.error('Error deleting student:', error);
+      alert('Error deleting student');
+    }
   };
 
   const stats = [
@@ -96,9 +425,9 @@ function TeacherControl() {
     },
   ];
 
-  const courses = ["All", "CS-101", "CS-201", "CS-301"];
+  const courses = ["All", ...new Set(students.map(s => s.course))];
 
-  if (isLoading && !statusMessage) {
+  if (isLoading && !statusMessage && students.length === 0) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-100 flex items-center justify-center">
         <div className="text-center">
@@ -111,7 +440,6 @@ function TeacherControl() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-100 text-gray-800">
-
       {/* Spacer for header */}
       <div className="h-20"></div>
 
@@ -179,9 +507,9 @@ function TeacherControl() {
 
           {statusMessage && (
             <div className={`mt-4 p-4 rounded-xl ${
-              statusMessage.includes('✅') ? 'bg-green-50 border border-green-200' : 'bg-blue-50 border border-blue-200'
+              statusMessage.includes('✅') ? 'bg-green-50 border border-green-200' : 'bg-red-50 border border-red-200'
             }`}>
-              <p className={`font-medium ${statusMessage.includes('✅') ? 'text-green-700' : 'text-blue-700'}`}>
+              <p className={`font-medium ${statusMessage.includes('✅') ? 'text-green-700' : 'text-red-700'}`}>
                 {statusMessage}
               </p>
             </div>
@@ -200,19 +528,93 @@ function TeacherControl() {
               <div className="flex gap-2">
                 <button
                   onClick={() => handleBulkAction('markAllPresent')}
-                  className="px-4 py-2 bg-green-50 text-green-700 rounded-xl font-medium hover:bg-green-100 transition-colors duration-200"
+                  disabled={isLoading}
+                  className="px-4 py-2 bg-green-50 text-green-700 rounded-xl font-medium hover:bg-green-100 transition-colors duration-200 disabled:opacity-50"
                 >
                   Mark All Present
                 </button>
                 <button
                   onClick={() => handleBulkAction('allowAllPresent')}
-                  className="px-4 py-2 bg-purple-50 text-purple-700 rounded-xl font-medium hover:bg-purple-100 transition-colors duration-200"
+                  disabled={isLoading}
+                  className="px-4 py-2 bg-purple-50 text-purple-700 rounded-xl font-medium hover:bg-purple-100 transition-colors duration-200 disabled:opacity-50"
                 >
                   Allow All Present
+                </button>
+                <button
+                  onClick={() => setShowAddStudent(true)}
+                  className="px-4 py-2 bg-blue-50 text-blue-700 rounded-xl font-medium hover:bg-blue-100 transition-colors duration-200"
+                >
+                  + Add Student
                 </button>
               </div>
             </div>
           </div>
+
+          {/* Add Student Modal */}
+          {showAddStudent && (
+            <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+              <div className="bg-white rounded-2xl p-6 w-full max-w-md">
+                <h3 className="text-xl font-bold text-gray-800 mb-4">Add New Student</h3>
+                <p className="text-sm text-gray-600 mb-4">
+                  Student will be automatically connected to your account and can access your quizzes.
+                </p>
+                <form onSubmit={handleAddStudent}>
+                  <div className="space-y-4">
+                    <div>
+                      <label className="block text-sm font-semibold text-gray-700 mb-2">Name</label>
+                      <input
+                        type="text"
+                        required
+                        value={newStudent.name}
+                        onChange={(e) => setNewStudent({...newStudent, name: e.target.value})}
+                        className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all duration-300"
+                        placeholder="Enter student name"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-semibold text-gray-700 mb-2">Email</label>
+                      <input
+                        type="email"
+                        required
+                        value={newStudent.email}
+                        onChange={(e) => setNewStudent({...newStudent, email: e.target.value})}
+                        className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all duration-300"
+                        placeholder="Enter student email"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-semibold text-gray-700 mb-2">Course</label>
+                      <select
+                        value={newStudent.course}
+                        onChange={(e) => setNewStudent({...newStudent, course: e.target.value})}
+                        className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all duration-300"
+                      >
+                        <option value="CS-101">CS-101</option>
+                        <option value="CS-201">CS-201</option>
+                        <option value="CS-301">CS-301</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div className="flex gap-3 mt-6">
+                    <button
+                      type="submit"
+                      disabled={isLoading}
+                      className="flex-1 px-4 py-3 bg-gradient-to-r from-indigo-600 to-purple-600 text-white rounded-xl font-semibold hover:from-indigo-700 hover:to-purple-700 transition-all duration-300 disabled:opacity-50"
+                    >
+                      {isLoading ? "Adding..." : "Add Student"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowAddStudent(false)}
+                      className="px-4 py-3 bg-gray-100 text-gray-700 rounded-xl font-semibold hover:bg-gray-200 transition-all duration-300"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
 
           {/* Filters */}
           <div className="grid md:grid-cols-2 gap-4 mb-6">
@@ -250,12 +652,13 @@ function TeacherControl() {
                   <th className="text-center p-4 font-semibold text-gray-700">Attendance</th>
                   <th className="text-center p-4 font-semibold text-gray-700">Quiz Access</th>
                   <th className="text-center p-4 font-semibold text-gray-700">Status</th>
+                  <th className="text-center p-4 font-semibold text-gray-700">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-200">
                 {filteredStudents.map((student) => (
                   <tr 
-                    key={student.id} 
+                    key={student._id} 
                     className="hover:bg-gray-50/50 transition-colors duration-200"
                   >
                     <td className="p-4">
@@ -271,27 +674,28 @@ function TeacherControl() {
                     </td>
                     <td className="p-4 text-center">
                       <button
-                        onClick={() => toggleAttendance(student.id)}
+                        onClick={() => toggleAttendance(student._id)}
+                        disabled={isLoading}
                         className={`w-8 h-8 rounded-lg flex items-center justify-center transition-all duration-200 ${
                           student.attendance 
                             ? 'bg-green-100 text-green-600 hover:bg-green-200' 
                             : 'bg-red-100 text-red-600 hover:bg-red-200'
-                        }`}
+                        } disabled:opacity-50`}
                       >
                         {student.attendance ? '✅' : '❌'}
                       </button>
                     </td>
                     <td className="p-4 text-center">
                       <button
-                        onClick={() => toggleAllow(student.id)}
-                        disabled={!student.attendance}
+                        onClick={() => toggleAllow(student._id)}
+                        disabled={!student.attendance || isLoading}
                         className={`w-8 h-8 rounded-lg flex items-center justify-center transition-all duration-200 ${
                           student.allowed 
                             ? 'bg-green-100 text-green-600 hover:bg-green-200' 
                             : student.attendance 
                             ? 'bg-gray-100 text-gray-400 hover:bg-gray-200' 
                             : 'bg-gray-100 text-gray-300 cursor-not-allowed'
-                        }`}
+                        } disabled:opacity-50`}
                       >
                         {student.allowed ? '🎯' : '⏸️'}
                       </button>
@@ -306,6 +710,15 @@ function TeacherControl() {
                       }`}>
                         {student.allowed ? 'Allowed' : student.attendance ? 'Present' : 'Absent'}
                       </span>
+                    </td>
+                    <td className="p-4 text-center">
+                      <button
+                        onClick={() => handleDeleteStudent(student._id, student.name)}
+                        disabled={isLoading}
+                        className="px-3 py-1 bg-red-50 text-red-600 rounded-lg hover:bg-red-100 transition-colors duration-200 text-sm font-medium disabled:opacity-50"
+                      >
+                        Delete
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -339,7 +752,7 @@ function TeacherControl() {
             <div className="space-y-4">
               {[
                 { date: "10 Oct 2025", action: "Attendance updated for Quiz 3", icon: "📊" },
-                { date: "8 Oct 2025", action: "2 students allowed to attempt Quiz 2", icon: "✅" },
+                { date: "8 Oct 2025", action: `${students.filter(s => s.allowed).length} students allowed to attempt Quiz 2`, icon: "✅" },
                 { date: "5 Oct 2025", action: "Teacher settings saved successfully", icon: "⚙️" },
                 { date: "3 Oct 2025", action: "Reports generated for Batch 2022-CS", icon: "📈" },
               ].map((activity, index) => (

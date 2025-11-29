@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 
 function uid(prefix = "") {
@@ -69,6 +69,8 @@ export default function QuizCreation() {
   const [generatedQuestions, setGeneratedQuestions] = useState([]);
   const [quizQuestions, setQuizQuestions] = useState([]);
   const [savedQuizzes, setSavedQuizzes] = useState([]);
+  const [quizTitle, setQuizTitle] = useState(""); // For editing
+const [editingQuizId, setEditingQuizId] = useState(null); // Track which quiz is being edited
 
   const handleFileUpload = (e) => {
     const file = e.target.files?.[0];
@@ -132,20 +134,280 @@ export default function QuizCreation() {
   };
 
   const addToQuiz = (question) => {
-    const instance = { ...question, id: uid("quiz_") };
-    setQuizQuestions((prev) => [...prev, instance]);
+  // Ensure new question has unique ID
+  const instance = { 
+    ...question, 
+    id: uid("quiz_"),
+    // Add timestamp to track newly added questions
+    addedDuringEdit: editingQuizId ? true : false
   };
+  setQuizQuestions((prev) => [...prev, instance]);
+};
 
   const removeFromQuiz = (quizId) => {
+  // Double confirmation for safety
+  if (window.confirm("Are you sure you want to remove this question from the quiz?")) {
     setQuizQuestions((prev) => prev.filter((q) => q.id !== quizId));
+  }
+};
+
+  // Teacher ke quizzes fetch karna
+  const fetchTeacherQuizzes = async () => {
+    try {
+      const user = JSON.parse(localStorage.getItem("user"));
+      const response = await fetch(`http://localhost:5000/api/quizzes/teacher/${user.id}`);
+      const data = await response.json();
+      
+      if (data.success) {
+        setSavedQuizzes(data.quizzes);
+      }
+    } catch (error) {
+      console.error('Fetch quizzes error:', error);
+    }
   };
 
-  const saveQuiz = (title = `Quiz ${new Date().toLocaleString()}`) => {
-    if (!quizQuestions.length) return alert("Add questions to the quiz before saving.");
-    const quiz = { id: uid("saved_"), title, questions: quizQuestions, meta: { savedAt: Date.now() } };
-    setSavedQuizzes((s) => [quiz, ...s]);
-    alert("Quiz saved (session only). You can export it as JSON below.");
-  };
+  // Reset states after successful save
+  const resetAfterSave = () => {
+  setQuizQuestions([]);
+  setGeneratedQuestions([]);
+  setTopic("");
+  setFileName("");
+  setQuizTitle("");
+  setEditingQuizId(null); // Important: Reset edit mode
+};
+
+  const saveQuiz = async (title) => {
+  if (!title.trim()) {
+    alert('Please enter quiz title');
+    return;
+  }
+  
+  if (quizQuestions.length === 0) {
+    alert('Please add at least one question to the quiz');
+    return;
+  }
+
+  if (editingQuizId) {
+    // UPDATE existing quiz
+    await updateQuizInDatabase(editingQuizId, {
+      title,
+      questions: quizQuestions,
+      difficulty,
+      duration: 30
+    });
+    setEditingQuizId(null); // Reset editing mode
+  } else {
+    // CREATE new quiz
+    await saveQuizToDatabase(title, quizQuestions);
+  }
+};
+
+  // QuizCreation.jsx - saveQuizToDatabase function ko replace karo
+const saveQuizToDatabase = async (title, questions) => {
+  try {
+    const user = JSON.parse(localStorage.getItem("user"));
+    
+    if (!user || !user.id) {
+      alert('User not found! Please login again.');
+      return;
+    }
+
+    // ✅ IMPORTANT: Convert questions to proper format
+    const formattedQuestions = questions.map((question, index) => {
+      // Ensure correctAnswer is a NUMBER, not string
+      let correctAnswer = question.correct;
+      
+      // Convert string to number if needed
+      if (typeof correctAnswer === 'string') {
+        correctAnswer = parseInt(correctAnswer, 10);
+      }
+      
+      // If still not a number, default to 0
+      if (isNaN(correctAnswer)) {
+        correctAnswer = 0;
+      }
+
+      return {
+        id: question.id || `q${index + 1}`,
+        text: question.text || `Question ${index + 1}`,
+        type: question.type || 'mcq',
+        options: question.options || [],
+        correctAnswer: correctAnswer, // ✅ Ensure this is NUMBER
+        marks: parseInt(question.marks) || 1,
+        explanation: question.explanation || ""
+      };
+    });
+
+    console.log("📤 Saving quiz with questions:", formattedQuestions);
+
+    const response = await fetch('http://localhost:5000/api/quizzes/save', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        title,
+        questions: formattedQuestions,
+        difficulty,
+        duration: 30,
+        teacherId: user.id
+      }),
+    });
+
+    const data = await response.json();
+
+    if (data.success) {
+      alert('Quiz saved successfully!');
+      
+      // Reset all states
+      resetAfterSave();
+      
+      // Refresh saved quizzes list
+      fetchTeacherQuizzes();
+    } else {
+      alert(data.message || 'Failed to save quiz');
+    }
+  } catch (error) {
+    console.error('Save quiz error:', error);
+    alert('Failed to save quiz to database!');
+  }
+};
+
+  // Component mount par quizzes fetch karein
+  useEffect(() => {
+    fetchTeacherQuizzes();
+  }, []);
+
+  // ✅ UPDATE QUIZ FUNCTION
+// QuizCreation.jsx - updateQuizInDatabase function ko replace karo
+const updateQuizInDatabase = async (quizId, updatedData) => {
+  try {
+    const user = JSON.parse(localStorage.getItem("user"));
+    
+    if (!user || !user.id) {
+      alert('User not found! Please login again.');
+      return;
+    }
+
+    // ✅ Format questions properly for update
+    const formattedQuestions = updatedData.questions.map((question, index) => {
+      let correctAnswer = question.correct;
+      
+      if (typeof correctAnswer === 'string') {
+        correctAnswer = parseInt(correctAnswer, 10);
+      }
+      
+      if (isNaN(correctAnswer)) {
+        correctAnswer = 0;
+      }
+
+      return {
+        id: question.id || `q${index + 1}`,
+        text: question.text || `Question ${index + 1}`,
+        type: question.type || 'mcq',
+        options: question.options || [],
+        correctAnswer: correctAnswer, // ✅ Ensure NUMBER
+        marks: parseInt(question.marks) || 1,
+        explanation: question.explanation || ""
+      };
+    });
+
+    const response = await fetch(`http://localhost:5000/api/quizzes/update/${quizId}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        ...updatedData,
+        questions: formattedQuestions
+      }),
+    });
+
+    const data = await response.json();
+
+    if (data.success) {
+      alert('Quiz updated successfully!');
+      fetchTeacherQuizzes(); // Refresh list
+    } else {
+      alert(data.message || 'Failed to update quiz');
+    }
+  } catch (error) {
+    console.error('Update quiz error:', error);
+    alert('Failed to update quiz!');
+  }
+};
+
+// ✅ EDIT QUIZ HANDLER
+// ✅ BETTER EDIT QUIZ HANDLER
+// ✅ BETTER EDIT QUIZ HANDLER
+const handleEditQuiz = async (quiz) => {
+  try {
+    // First fetch complete quiz data from backend
+    const response = await fetch(`http://localhost:5000/api/quizzes/${quiz.id}`);
+    const data = await response.json();
+
+    if (data.success) {
+      const fullQuiz = data.quiz;
+      
+      // IMPORTANT: Generate new IDs for all questions to avoid conflicts
+      const questionsWithNewIds = fullQuiz.questions.map(q => ({
+        ...q,
+        id: uid("quiz_") // New ID generate karo
+      }));
+      
+      // Load complete quiz data with new IDs
+      setQuizTitle(fullQuiz.title || "");
+      setQuizQuestions(questionsWithNewIds);
+      setDifficulty(fullQuiz.difficulty || "medium");
+      setEditingQuizId(fullQuiz.id);
+      
+      // Clear generated questions during edit mode
+      setGeneratedQuestions([]);
+      
+      // Scroll to top
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      
+      alert(`Editing quiz: ${fullQuiz.title}`);
+    } else {
+      alert("Failed to load quiz data");
+    }
+  } catch (error) {
+    console.error("Error loading quiz:", error);
+    alert("Error loading quiz for editing");
+  }
+};
+
+// ✅ DELETE QUIZ FUNCTION
+const deleteQuizFromDatabase = async (quizId) => {
+  if (!window.confirm("Are you sure you want to delete this quiz? This action cannot be undone.")) {
+    return;
+  }
+
+  try {
+    const user = JSON.parse(localStorage.getItem("user"));
+    
+    if (!user || !user.id) {
+      alert('User not found! Please login again.');
+      return;
+    }
+
+    const response = await fetch(`http://localhost:5000/api/quizzes/delete/${quizId}`, {
+      method: 'DELETE',
+    });
+
+    const data = await response.json();
+
+    if (data.success) {
+      alert('Quiz deleted successfully!');
+      fetchTeacherQuizzes(); // Refresh list
+    } else {
+      alert(data.message || 'Failed to delete quiz');
+    }
+  } catch (error) {
+    console.error('Delete quiz error:', error);
+    alert('Failed to delete quiz!');
+  }
+};
 
   const exportQuizJSON = (quizObj) => {
     const json = JSON.stringify(quizObj, null, 2);
@@ -445,52 +707,54 @@ export default function QuizCreation() {
                           </div>
 
                           {/* MCQ Options Editor */}
-                          {q.type === "mcq" && (
-                            <div className="mt-6">
-                              <label className="block text-sm font-semibold text-gray-700 mb-3">
-                                Options (Select correct answer)
-                              </label>
-                              <div className="space-y-3">
-                                {q.options.map((opt, i) => (
-                                  <div key={i} className="flex items-center gap-3">
-                                    <input
-                                      type="radio"
-                                      name={`correct-${q.id}`}
-                                      checked={q.correct === i}
-                                      onChange={() => updateGeneratedQuestion(q.id, "correct", i)}
-                                      className="h-5 w-5 text-indigo-600 focus:ring-indigo-500"
-                                    />
-                                    <input
-                                      value={opt}
-                                      onChange={(e) => updateGeneratedMCQOption(q.id, i, e.target.value)}
-                                      className="flex-1 px-4 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all duration-300"
-                                      placeholder={`Option ${i + 1}`}
-                                    />
-                                    <button
-                                      onClick={() => removeOptionFromMCQ(q.id, i)}
-                                      className="px-3 py-2 bg-red-50 text-red-600 rounded-xl hover:bg-red-100 transition-colors duration-200"
-                                    >
-                                      Remove
-                                    </button>
-                                  </div>
-                                ))}
-                                <div className="flex gap-3">
-                                  <button 
-                                    onClick={() => addOptionToMCQ(q.id)}
-                                    className="px-4 py-2 bg-green-50 text-green-700 rounded-xl hover:bg-green-100 transition-colors duration-200 font-medium"
-                                  >
-                                    + Add Option
-                                  </button>
-                                  <button 
-                                    onClick={() => updateGeneratedQuestion(q.id, "options", defaultMCQOptions(topic || "Topic"))}
-                                    className="px-4 py-2 bg-gray-50 text-gray-700 rounded-xl hover:bg-gray-100 transition-colors duration-200"
-                                  >
-                                    Reset Options
-                                  </button>
-                                </div>
-                              </div>
-                            </div>
-                          )}
+                          
+{/* MCQ Options Editor */}
+{q.type === "mcq" && (
+  <div className="mt-6">
+    <label className="block text-sm font-semibold text-gray-700 mb-3">
+      Options (Select correct answer)
+    </label>
+    <div className="space-y-3">
+      {q.options.map((opt, i) => (
+        <div key={i} className="flex items-center gap-3">
+          <input
+            type="radio"
+            name={`correct-${q.id}`}
+            checked={q.correct === i}
+            onChange={() => updateGeneratedQuestion(q.id, "correct", i)}
+            className="h-5 w-5 text-indigo-600 focus:ring-indigo-500"
+          />
+          <input
+            value={opt}
+            onChange={(e) => updateGeneratedMCQOption(q.id, i, e.target.value)}
+            className="flex-1 px-4 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all duration-300"
+            placeholder={`Option ${i + 1}`}
+          />
+          <button
+            onClick={() => removeOptionFromMCQ(q.id, i)}
+            className="px-3 py-2 bg-red-50 text-red-600 rounded-xl hover:bg-red-100 transition-colors duration-200"
+          >
+            Remove
+          </button>
+        </div>
+      ))}
+      <div className="flex gap-3">
+        <button 
+          onClick={() => addOptionToMCQ(q.id)}
+          className="px-4 py-2 bg-green-50 text-green-700 rounded-xl hover:bg-green-100 transition-colors duration-200 font-medium"
+        >
+          + Add Option
+        </button>
+        <button 
+          onClick={() => updateGeneratedQuestion(q.id, "options", defaultMCQOptions(topic || "Topic"))}
+          className="px-4 py-2 bg-gray-50 text-gray-700 rounded-xl hover:bg-gray-100 transition-colors duration-200"
+        >
+          Reset Options
+        </button>
+      </div>
+    </div>
+  </div>
+)}
                         </div>
 
                         <div className="w-48 flex flex-col gap-3">
@@ -537,106 +801,139 @@ export default function QuizCreation() {
                 </div>
               ) : (
                 <div className="space-y-4 max-h-96 overflow-auto pr-2">
-                  {previewList(quizQuestions).map((q, idx) => (
-                    <div key={q.id} className="border border-gray-200 rounded-xl p-4 hover:border-indigo-300 transition-colors duration-200">
-                      <div className="flex justify-between items-start gap-3">
-                        <div className="flex-1">
-                          <div className="flex items-center gap-2 mb-2">
-                            <span className="bg-gray-100 text-gray-700 px-2 py-1 rounded text-xs font-medium">
-                              Q{idx + 1}
-                            </span>
-                            <span className={`px-2 py-1 rounded text-xs font-medium ${
-                              q.type === 'mcq' ? 'bg-blue-100 text-blue-700' :
-                              q.type === 'tf' ? 'bg-green-100 text-green-700' :
-                              'bg-purple-100 text-purple-700'
-                            }`}>
-                              {q.type.toUpperCase()}
-                            </span>
-                            <span className="bg-yellow-100 text-yellow-700 px-2 py-1 rounded text-xs font-medium">
-                              {q.marks} marks
-                            </span>
-                          </div>
-                          <p className="text-sm font-medium text-gray-800 mb-2">{q.text}</p>
-                          
-                          {q.type === "mcq" && q.options && (
-                            <ul className="space-y-1 text-sm">
-                              {(shuffleOptionsOnPreview ? shuffleArray(q.options) : q.options).map((opt, i) => (
-                                <li key={i} className={`${q.correct === i ? 'text-green-600 font-semibold' : 'text-gray-600'}`}>
-                                  • {opt}
-                                </li>
-                              ))}
-                            </ul>
-                          )}
-                        </div>
-                        <button 
-                          onClick={() => removeFromQuiz(q.id)}
-                          className="px-3 py-1 bg-red-50 text-red-600 rounded-lg hover:bg-red-100 transition-colors duration-200 text-sm font-medium"
-                        >
-                          Remove
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+                 {previewList(quizQuestions).map((q, idx) => (
+  <div key={q.id} className="border border-gray-200 rounded-xl p-4 hover:border-indigo-300 transition-colors duration-200">
+    <div className="flex justify-between items-start gap-3">
+      <div className="flex-1">
+        <div className="flex items-center gap-2 mb-2">
+          <span className="bg-gray-100 text-gray-700 px-2 py-1 rounded text-xs font-medium">
+            Q{idx + 1}
+          </span>
+          <span className={`px-2 py-1 rounded text-xs font-medium ${
+            q.type === 'mcq' ? 'bg-blue-100 text-blue-700' :
+            q.type === 'tf' ? 'bg-green-100 text-green-700' :
+            'bg-purple-100 text-purple-700'
+          }`}>
+            {q.type.toUpperCase()}
+          </span>
+          <span className="bg-yellow-100 text-yellow-700 px-2 py-1 rounded text-xs font-medium">
+            {q.marks} marks
+          </span>
+          {/* Show indicator for newly added questions during edit */}
+          {q.addedDuringEdit && (
+            <span className="bg-green-100 text-green-700 px-2 py-1 rounded text-xs font-medium">
+              New
+            </span>
+          )}
+        </div>
+        <p className="text-sm font-medium text-gray-800 mb-2">{q.text}</p>
+        
+        {q.type === "mcq" && q.options && (
+          <ul className="space-y-1 text-sm">
+            {(shuffleOptionsOnPreview ? shuffleArray(q.options) : q.options).map((opt, i) => (
+              <li key={i} className={`${q.correct === i ? 'text-green-600 font-semibold' : 'text-gray-600'}`}>
+                • {opt}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <button 
+        onClick={() => removeFromQuiz(q.id)}
+        className="px-3 py-1 bg-red-50 text-red-600 rounded-lg hover:bg-red-100 transition-colors duration-200 text-sm font-medium"
+      >
+        Remove
+      </button>
+    </div>
+  </div>
+))}
                 </div>
               )}
 
               <div className="mt-6 flex gap-3">
-                <button 
-                  onClick={() => saveQuiz(`Quiz_${new Date().toISOString().slice(0,19)}`)}
-                  className="flex-1 px-4 py-3 bg-gradient-to-r from-indigo-600 to-purple-600 text-white rounded-xl font-semibold hover:from-indigo-700 hover:to-purple-700 transition-all duration-300"
-                >
-                  Save Quiz
-                </button>
-                <button 
-                  onClick={() => exportQuizJSON({ title: "CurrentQuiz", questions: quizQuestions })}
-                  className="px-4 py-3 bg-white border border-gray-300 text-gray-700 rounded-xl font-semibold hover:bg-gray-50 transition-all duration-300"
-                >
-                  Export JSON
-                </button>
-              </div>
+  <button 
+    onClick={() => {
+      const title = prompt("Enter quiz title:", quizTitle || "");
+      if (title) {
+        if (editingQuizId && window.confirm(`Update "${title}"? This will overwrite the existing quiz.`)) {
+          saveQuiz(title);
+        } else if (!editingQuizId) {
+          saveQuiz(title);
+        }
+      }
+    }}
+    className="flex-1 px-4 py-3 bg-gradient-to-r from-indigo-600 to-purple-600 text-white rounded-xl font-semibold hover:from-indigo-700 hover:to-purple-700 transition-all duration-300"
+  >
+    {editingQuizId ? "Update Quiz" : "Save Quiz"}
+  </button>
+  <button 
+    onClick={() => exportQuizJSON({ title: quizTitle || "CurrentQuiz", questions: quizQuestions })}
+    className="px-4 py-3 bg-white border border-gray-300 text-gray-700 rounded-xl font-semibold hover:bg-gray-50 transition-all duration-300"
+  >
+    Export JSON
+  </button>
+</div>
             </div>
 
             {/* Saved Quizzes */}
-            <div className="bg-white/80 backdrop-blur-sm rounded-2xl p-6 shadow-lg border border-white/60 hover:shadow-xl transition-all duration-300">
-              <h4 className="text-lg font-semibold text-gray-800 mb-4">Saved Quizzes</h4>
-              {savedQuizzes.length === 0 ? (
-                <div className="text-center py-6">
-                  <div className="text-3xl mb-2">💾</div>
-                  <p className="text-gray-500 text-sm">No saved quizzes yet</p>
+{/* Saved Quizzes - Responsive Fixed Version */}
+<div className="bg-white/80 backdrop-blur-sm rounded-2xl p-6 shadow-lg border border-white/60 hover:shadow-xl transition-all duration-300">
+  <h4 className="text-lg font-semibold text-gray-800 mb-4">Saved Quizzes</h4>
+  
+  {savedQuizzes.length === 0 ? (
+    <div className="text-center py-6">
+      <div className="text-3xl mb-2">💾</div>
+      <p className="text-gray-500 text-sm">No saved quizzes yet</p>
+    </div>
+  ) : (
+    <div className="overflow-x-auto"> {/* This prevents horizontal overflow */}
+      <div className="min-w-full"> {/* Ensures proper table behavior */}
+        <div className="space-y-3">
+          {savedQuizzes.map((sq, index) => (
+            <div key={sq.id || index} className="border border-gray-200 rounded-xl p-4 hover:border-indigo-300 transition-colors duration-200 min-w-0"> {/* Added min-w-0 */}
+              <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-3">
+                <div className="flex-1 min-w-0"> {/* Added min-w-0 for text truncation */}
+                  <h5 className="font-medium text-gray-800 mb-1 truncate">{sq.title}</h5>
+                  <div className="flex flex-wrap items-center gap-2 text-sm text-gray-500">
+                    <span>{sq.questionsCount || sq.questions?.length || 0} questions</span>
+                    <span>•</span>
+                    <span className="capitalize">{sq.difficulty || 'medium'}</span>
+                    <span>•</span>
+                    <span>{sq.totalMarks || 'N/A'} total marks</span>
+                    <span>•</span>
+                    <span className="whitespace-nowrap">
+                      {new Date(sq.createdAt).toLocaleDateString()}
+                    </span>
+                  </div>
                 </div>
-              ) : (
-                <div className="space-y-3">
-                  {savedQuizzes.map((sq) => (
-                    <div key={sq.id} className="border border-gray-200 rounded-xl p-4 hover:border-indigo-300 transition-colors duration-200">
-                      <div className="flex justify-between items-start gap-3">
-                        <div className="flex-1">
-                          <h5 className="font-medium text-gray-800 mb-1">{sq.title}</h5>
-                          <div className="flex items-center gap-2 text-sm text-gray-500">
-                            <span>{sq.questions.length} questions</span>
-                            <span>•</span>
-                            <span>{new Date(sq.meta.savedAt).toLocaleDateString()}</span>
-                          </div>
-                        </div>
-                        <div className="flex gap-2">
-                          <button 
-                            onClick={() => exportQuizJSON(sq)}
-                            className="px-3 py-1 bg-indigo-50 text-indigo-600 rounded-lg hover:bg-indigo-100 transition-colors duration-200 text-sm"
-                          >
-                            Download
-                          </button>
-                          <button 
-                            onClick={() => setSavedQuizzes((prev) => prev.filter((x) => x.id !== sq.id))}
-                            className="px-3 py-1 bg-red-50 text-red-600 rounded-lg hover:bg-red-100 transition-colors duration-200 text-sm"
-                          >
-                            Delete
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
+                <div className="flex flex-wrap gap-2 justify-end">
+                  <button 
+                    onClick={() => handleEditQuiz(sq)}
+                    className="px-3 py-1 bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-100 transition-colors duration-200 text-sm whitespace-nowrap"
+                  >
+                    Edit
+                  </button>
+                  <button 
+                    onClick={() => exportQuizJSON(sq)}
+                    className="px-3 py-1 bg-indigo-50 text-indigo-600 rounded-lg hover:bg-indigo-100 transition-colors duration-200 text-sm whitespace-nowrap"
+                  >
+                    Download
+                  </button>
+                  <button 
+                    onClick={() => deleteQuizFromDatabase(sq.id)}
+                    className="px-3 py-1 bg-red-50 text-red-600 rounded-lg hover:bg-red-100 transition-colors duration-200 text-sm whitespace-nowrap"
+                  >
+                    Delete
+                  </button>
                 </div>
-              )}
+              </div>
             </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  )}
+</div>
 
             {/* Quick Tips */}
             <div className="bg-gradient-to-r from-indigo-500 to-purple-500 rounded-2xl p-6 text-white">

@@ -104,7 +104,7 @@ function LandingPage() {
         </div>
       </section>
 
-      {/* FEATURES SECTION */}
+{/* FEATURES SECTION */}
 <section className="max-w-7xl mx-auto px-6 py-20">
   <div className="text-center mb-16">
     <h2 className="text-4xl font-bold text-gray-800 mb-4">Powerful Features</h2>
@@ -118,50 +118,59 @@ function LandingPage() {
       {
         icon: "https://cdn-icons-png.flaticon.com/512/3135/3135715.png",
         title: "Registration",
-        description:
-          "Sign up as a Teacher or Student and start your learning journey instantly.",
+        description: "Sign up as a Teacher or Student and start your learning journey instantly.",
         link: "/registration",
+        public: true
       },
       {
         icon: "https://cdn-icons-png.flaticon.com/512/1048/1048953.png",
         title: "Dashboard",
-        description:
-          "Personalized dashboards for teachers and students to manage profiles and quizzes.",
+        description: "Personalized dashboards for teachers and students to manage profiles and quizzes.",
         link: "/dashboard",
+        public: true
       },
       {
         icon: "https://cdn-icons-png.flaticon.com/512/1087/1087927.png",
         title: "Quiz Creation",
-        description:
-          "Teachers can create, edit, and publish quizzes effortlessly using AI-powered tools.",
+        description: "Teachers can create, edit, and publish quizzes effortlessly using AI-powered tools.",
         link: "/quizcreation",
+        teacherOnly: true
       },
       {
         icon: "https://cdn-icons-png.flaticon.com/512/1828/1828884.png",
         title: "Teacher Control",
-        description:
-          "Allow or disallow specific quizzes, control student access, and manage participation.",
+        description: "Allow or disallow specific quizzes, control student access, and manage participation.",
         link: "/teachercontrol",
+        teacherOnly: true
       },
       {
         icon: "https://cdn-icons-png.flaticon.com/512/190/190411.png",
         title: "Reports",
-        description:
-          "Generate detailed reports on student performance, quiz statistics, and improvement areas.",
+        description: "Generate detailed reports on student performance, quiz statistics, and improvement areas.",
         link: "/report",
+        teacherOnly: true
       },
       {
         icon: "https://cdn-icons-png.flaticon.com/512/3524/3524659.png",
         title: "Settings",
-        description:
-          "Adjust quiz settings — shuffle questions, marks, and page layout to suit your needs.",
+        description: "Adjust quiz settings — shuffle questions, marks, and page layout to suit your needs.",
         link: "/settings",
+        teacherOnly: true
       },
     ].map((feature, index) => (
       <div
         key={index}
-        className="group bg-white rounded-2xl shadow-lg p-8 text-center border border-gray-100 hover:shadow-2xl transition-all duration-300 hover:-translate-y-2"
+        className={`group bg-white rounded-2xl shadow-lg p-8 text-center border border-gray-100 hover:shadow-2xl transition-all duration-300 hover:-translate-y-2 ${
+          feature.teacherOnly ? 'relative' : ''
+        }`}
       >
+        {/* Teacher Only Badge */}
+        {feature.teacherOnly && (
+          <div className="absolute -top-2 -right-2 bg-gradient-to-r from-indigo-600 to-purple-600 text-white text-xs font-bold px-3 py-1 rounded-full shadow-lg">
+            Teacher Only
+          </div>
+        )}
+        
         <div className="w-20 h-20 mx-auto mb-6 bg-gradient-to-br from-indigo-100 to-purple-100 rounded-2xl flex items-center justify-center group-hover:scale-110 transition-transform duration-300">
           <img src={feature.icon} alt={feature.title} className="w-12 h-12" />
         </div>
@@ -169,12 +178,29 @@ function LandingPage() {
         <p className="text-gray-600 mb-6 leading-relaxed">
           {feature.description}
         </p>
-        <Link
-          to={feature.link}
-          className="inline-flex items-center text-indigo-600 font-semibold hover:text-indigo-700 group-hover:translate-x-1 transition-transform duration-300"
-        >
-          Get Started <span className="ml-2">→</span>
-        </Link>
+        
+        {/* ✅ UPDATED LINK HANDLER */}
+        {/* Teacher Only Services - Updated Handler */}
+{feature.teacherOnly ? (
+  <button
+    onClick={() => {
+      // ✅ Service name store karo localStorage mein
+      localStorage.setItem('redirectAfterLogin', feature.link);
+      // ✅ Login page par redirect karo
+      window.location.href = '/login';
+    }}
+    className="inline-flex items-center text-purple-600 hover:text-purple-700 font-semibold group-hover:translate-x-1 transition-transform duration-300"
+  >
+    Login to Access <span className="ml-2">→</span>
+  </button>
+) : (
+  <Link
+    to={feature.link}
+    className="inline-flex items-center text-indigo-600 hover:text-indigo-700 font-semibold group-hover:translate-x-1 transition-transform duration-300"
+  >
+    Get Started <span className="ml-2">→</span>
+  </Link>
+)}
       </div>
     ))}
   </div>

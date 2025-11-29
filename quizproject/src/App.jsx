@@ -9,6 +9,16 @@ import QuizCreation from "./components/QuizCreation";
 import TeacherControl from "./components/TeacherControl";
 import Report from "./components/Report";
 import Settings from "./components/Settings";
+import ManageStudents from "./components/ManageStudents";
+import CourseManagement from "./components/CourseManagement";
+// App.jsx mein imports section mein yeh add karein:
+import MyTeachers from "./components/MyTeachers";
+import AvailableQuizzes from "./components/AvailableQuizzes";
+import MyReports from "./components/MyReports";
+import SearchTeachers from "./components/SearchTeachers";
+import QuizHistory from "./components/QuizHistory";
+import StudentSettings from "./components/StudentSettings";
+import QuizAttempt from "./components/QuizAttempt";
 import Contact from "./components/Contact";
 import About from "./components/About";
 import NotFound from "./components/NotFound";
@@ -67,8 +77,10 @@ function useAutoLogout() {
 }
 
 // ✅ PROTECTED ROUTE COMPONENT
-function ProtectedRoute({ children }) {
+// ✅ PROTECTED ROUTE COMPONENT (UPDATED)
+function ProtectedRoute({ children, requireTeacher = false }) {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [userRole, setUserRole] = useState(null);
   const [loading, setLoading] = useState(true);
   const { isLoggedIn } = useAutoLogout();
 
@@ -89,6 +101,13 @@ function ProtectedRoute({ children }) {
         setIsAuthenticated(false);
       } else {
         setIsAuthenticated(true);
+        // Get user role from stored user data
+        try {
+          const userData = JSON.parse(user);
+          setUserRole(userData.role);
+        } catch (error) {
+          console.error("Error parsing user data:", error);
+        }
       }
     } else {
       setIsAuthenticated(false);
@@ -108,7 +127,17 @@ function ProtectedRoute({ children }) {
     );
   }
 
-  return isAuthenticated ? children : <Navigate to="/login" />;
+  // Not authenticated
+  if (!isAuthenticated) {
+    return <Navigate to="/login" />;
+  }
+
+  // Teacher required but user is not teacher
+  if (requireTeacher && userRole !== "Teacher") {
+    return <Navigate to="/dashboard" />;
+  }
+
+  return children;
 }
 
 function App() {
@@ -122,27 +151,134 @@ function App() {
         <Navbar />
         <div className="p-6">
           <Routes>
-            <Route path="/" element={<LandingPage />} />
-            <Route path="/registration" element={<Registration />} />
-            <Route path="/login" element={<Login />} />
-            
-            <Route 
-              path="/dashboard" 
-              element={
-                <ProtectedRoute>
-                  <Dashboard />
-                </ProtectedRoute>
-              } 
-            />
-            
-            <Route path="/quizcreation" element={<QuizCreation />} />
-            <Route path="/teachercontrol" element={<TeacherControl />} />
-            <Route path="/report" element={<Report />} />
-            <Route path="/settings" element={<Settings />} />
-            <Route path="/about" element={<About />} />
-            <Route path="/contact" element={<Contact />} />
-            <Route path="*" element={<NotFound />} />
-          </Routes>
+  <Route path="/" element={<LandingPage />} />
+  <Route path="/registration" element={<Registration />} />
+  <Route path="/login" element={<Login />} />
+  
+  {/* Protected Routes */}
+  <Route 
+    path="/dashboard" 
+    element={
+      <ProtectedRoute>
+        <Dashboard />
+      </ProtectedRoute>
+    } 
+  />
+  
+  {/* Teacher Only Routes */}
+  <Route 
+    path="/quizcreation" 
+    element={
+      <ProtectedRoute requireTeacher={true}>
+        <QuizCreation />
+      </ProtectedRoute>
+    } 
+  />
+  <Route 
+    path="/teachercontrol" 
+    element={
+      <ProtectedRoute requireTeacher={true}>
+        <TeacherControl />
+      </ProtectedRoute>
+    } 
+  />
+  <Route 
+    path="/report" 
+    element={
+      <ProtectedRoute requireTeacher={true}>
+        <Report />
+      </ProtectedRoute>
+    } 
+  />
+  <Route 
+    path="/settings" 
+    element={
+      <ProtectedRoute requireTeacher={true}>
+        <Settings />
+      </ProtectedRoute>
+    } 
+  />
+
+  <Route 
+  path="/managestudents" 
+  element={
+    <ProtectedRoute requireTeacher={true}>
+      <ManageStudents />
+    </ProtectedRoute>
+  } 
+/>
+<Route 
+  path="/coursemanagement" 
+  element={
+    <ProtectedRoute requireTeacher={true}>
+      <CourseManagement />
+    </ProtectedRoute>
+  } 
+/>
+
+{/* ✅ NEW STUDENT ROUTES ADD KAREIN */}
+  <Route 
+    path="/myteachers" 
+    element={
+      <ProtectedRoute>
+        <MyTeachers />
+      </ProtectedRoute>
+    } 
+  />
+  <Route 
+    path="/availablequizzes" 
+    element={
+      <ProtectedRoute>
+        <AvailableQuizzes />
+      </ProtectedRoute>
+    } 
+  />
+  <Route 
+    path="/myreports" 
+    element={
+      <ProtectedRoute>
+        <MyReports />
+      </ProtectedRoute>
+    } 
+  />
+  <Route 
+    path="/searchteachers" 
+    element={
+      <ProtectedRoute>
+        <SearchTeachers />
+      </ProtectedRoute>
+    } 
+  />
+  <Route 
+    path="/quizhistory" 
+    element={
+      <ProtectedRoute>
+        <QuizHistory />
+      </ProtectedRoute>
+    } 
+  />
+  <Route 
+    path="/studentsettings" 
+    element={
+      <ProtectedRoute>
+        <StudentSettings />
+      </ProtectedRoute>
+    } 
+  />
+  
+  <Route 
+  path="/quizattempt" 
+  element={
+    <ProtectedRoute>
+      <QuizAttempt />
+    </ProtectedRoute>
+  } 
+/>
+
+  <Route path="/about" element={<About />} />
+  <Route path="/contact" element={<Contact />} />
+  <Route path="*" element={<NotFound />} />
+</Routes>
         </div>
       </div>
     </Router>

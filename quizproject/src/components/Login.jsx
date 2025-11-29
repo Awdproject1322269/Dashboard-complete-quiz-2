@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate, Link } from "react-router-dom";
 
 function Login() {
@@ -6,51 +6,81 @@ function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [redirectPath, setRedirectPath] = useState("/dashboard"); // Default dashboard
   const navigate = useNavigate();
 
-  const handleLogin = async (e) => {
-  e.preventDefault();
-
-  if (!email || !password) {
-    alert("Please fill in all fields!");
-    return;
-  }
-
-  setIsLoading(true);
-
-  try {
-    const response = await fetch('http://localhost:5000/api/login', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        role,
-        email,
-        password
-      }),
-    });
-
-    const data = await response.json();
-
-    if (data.success) {
-  localStorage.setItem("user", JSON.stringify(data.user));
-  localStorage.setItem("role", data.user.role);
-  localStorage.setItem("loginTime", Date.now().toString()); // ✅ LOGIN TIME SAVE KAREN
-  
-  navigate("/dashboard", { state: { role: data.user.role } });
-  alert(data.message);
-}
- else {
-      alert(data.message);
+  // ✅ YEH CODE ADD KARO - Redirect path check karo
+  useEffect(() => {
+    const savedRedirect = localStorage.getItem('redirectAfterLogin');
+    if (savedRedirect) {
+      setRedirectPath(savedRedirect);
     }
-  } catch (error) {
-    console.error('Login error:', error);
-    alert('Login failed! Please try again.');
-  } finally {
-    setIsLoading(false);
-  }
-};
+  }, []);
+
+  const handleLogin = async (e) => {
+    e.preventDefault();
+
+    if (!email || !password) {
+      alert("Please fill in all fields!");
+      return;
+    }
+
+    setIsLoading(true);
+
+    try {
+      const response = await fetch('http://localhost:5000/api/login', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          role,
+          email,
+          password
+        }),
+      });
+
+      const data = await response.json();
+
+      if (data.success) {
+        localStorage.setItem("user", JSON.stringify(data.user));
+        localStorage.setItem("role", data.user.role);
+        localStorage.setItem("loginTime", Date.now().toString());
+        
+        // ✅ CHECK KARO KYA USER TEACHER HAI AUR TEACHER SERVICE ACCESS KAR RAHA HAI
+        const savedRedirect = localStorage.getItem('redirectAfterLogin');
+        const isTeacherService = savedRedirect && 
+          ['/quizcreation', '/teachercontrol', '/report', '/settings'].includes(savedRedirect);
+        
+        if (isTeacherService && data.user.role !== "Teacher") {
+          // ❌ STUDENT NE TEACHER SERVICE ACCESS KARNE KI KOSHISH KI
+          alert("❌ Access Denied! This service is only available for Teachers.");
+          setIsLoading(false);
+          localStorage.removeItem('redirectAfterLogin'); // Clear redirect
+          return;
+        }
+
+        // ✅ SUCCESSFUL LOGIN - REDIRECT KARO
+        if (savedRedirect && data.user.role === "Teacher") {
+          // Teacher hai aur teacher service access kar raha hai
+          navigate(savedRedirect);
+          localStorage.removeItem('redirectAfterLogin'); // Clear after use
+        } else {
+          // Normal login - dashboard par jao
+          navigate("/dashboard", { state: { role: data.user.role } });
+        }
+        
+        alert(data.message);
+      } else {
+        alert(data.message);
+      }
+    } catch (error) {
+      console.error('Login error:', error);
+      alert('Login failed! Please try again.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-100 flex items-center justify-center p-4">
@@ -58,13 +88,20 @@ function Login() {
         <div className="bg-white/80 backdrop-blur-sm rounded-3xl shadow-2xl border border-white/60 overflow-hidden">
           <div className="bg-gradient-to-r from-indigo-600 to-purple-600 p-6 text-center">
             <h1 className="text-3xl font-bold text-white mb-2">QuizQuest-3</h1>
-            <p className="text-indigo-100">Welcome back!</p>
+            <p className="text-indigo-100">
+              {redirectPath !== "/dashboard" ? "Teacher Access Required" : "Welcome back!"}
+            </p>
           </div>
 
           <div className="p-8">
             <div className="text-center mb-8">
               <h2 className="text-2xl font-bold text-gray-800 mb-2">Sign In</h2>
-              <p className="text-gray-600">Access your account as a teacher or student</p>
+              <p className="text-gray-600">
+                {redirectPath !== "/dashboard" 
+                  ? "Please login as Teacher to continue" 
+                  : "Access your account as a teacher or student"
+                }
+              </p>
             </div>
 
             {/* Role Selection */}
@@ -93,6 +130,12 @@ function Login() {
               </div>
             </div>
 
+            {redirectPath !== "/dashboard" && role === "Student" && (
+              <div className="mb-6 p-4 bg-yellow-50 border border-yellow-200 rounded-xl text-yellow-800 text-sm">
+                ⚠️ You are trying to access a Teacher-only service. Please login as Teacher.
+              </div>
+            )}
+
             <form onSubmit={handleLogin} className="space-y-6" autoComplete="on">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -100,8 +143,8 @@ function Login() {
                 </label>
                 <input
                   type="email"
-                  name="email"  // ✅ NAME ATTRIBUTE ADD KAREN
-  id="login-email" // ✅ ID ADD KAREN
+                  name="email"
+                  id="login-email"
                   placeholder="Enter your email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -147,7 +190,7 @@ function Login() {
 
             <div className="mt-6 text-center">
               <p className="text-gray-600">
-                Don’t have an account?{" "}
+                Don't have an account?{" "}
                 <Link
                   to="/registration"
                   className="text-indigo-600 font-semibold hover:text-indigo-700 hover:underline transition-colors duration-200"
@@ -156,22 +199,6 @@ function Login() {
                 </Link>
               </p>
             </div>
-          </div>
-        </div>
-
-        {/* Footer Features */}
-        <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-4 text-center">
-          <div className="bg-white/50 backdrop-blur-sm rounded-2xl p-4 border border-white/60">
-            <div className="text-2xl mb-2">🧠</div>
-            <p className="text-sm font-medium text-gray-700">Smart Quizzes</p>
-          </div>
-          <div className="bg-white/50 backdrop-blur-sm rounded-2xl p-4 border border-white/60">
-            <div className="text-2xl mb-2">⚡</div>
-            <p className="text-sm font-medium text-gray-700">Fast Login</p>
-          </div>
-          <div className="bg-white/50 backdrop-blur-sm rounded-2xl p-4 border border-white/60">
-            <div className="text-2xl mb-2">🧩</div>
-            <p className="text-sm font-medium text-gray-700">All Roles Supported</p>
           </div>
         </div>
       </div>
